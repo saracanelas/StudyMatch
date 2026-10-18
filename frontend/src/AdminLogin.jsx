@@ -6,17 +6,29 @@ export default function Login({ onLogin }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const handleSubmit = async (e) => {
-  e.preventDefault();
+  // Show authentication errors and prevent duplicate submissions.
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  try {
-    await loginAdmin(email, password);
-    onLogin();
-  } catch (err) {
-    console.error("Erro ao fazer login:", err.message);
-    alert(err.message);
-  }
-};
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setIsSubmitting(true);
+
+    try {
+      // loginAdmin calls the backend authentication endpoint.
+      await loginAdmin(email, password);
+
+      onLogin();
+    } catch (err) {
+      // Keep the form visible and show the backend error to the user.
+      setError(err.message);
+    } finally {
+      // Re-enable the button after the request finishes.
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <div className="login-page">
       {/* Background forms */}
@@ -74,7 +86,10 @@ export default function Login({ onLogin }) {
           />
         </label>
 
-        <button type="submit" className="btn-login">Login</button>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className="btn-login" disabled={isSubmitting}>
+          {isSubmitting ? "A entrar..." : "Login"}
+        </button>
         
       </form>
     </div>

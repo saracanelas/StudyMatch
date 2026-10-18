@@ -1,4 +1,5 @@
-export async function loginAdmin(email, password) { //funçao exportada para adminLogin 
+export async function loginAdmin(email, password) { //method exported to adminLogin
+
   const response = await fetch("/api/auth/login", {
     method: "POST",
     headers: {
@@ -13,16 +14,8 @@ export async function loginAdmin(email, password) { //funçao exportada para adm
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.erro || "Erro ao fazer login");
-  }
 
-  if (data.user) {
-    localStorage.setItem("studymatch_user",JSON.stringify(data.user));
+    throw new Error(data.error || "Erro ao fazer login");
   }
-
-  if (data.redirecionar) {
-    window.location.href = data.redirecionar;
-  }
-
   return data;
 }
