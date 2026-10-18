@@ -1,6 +1,5 @@
-
 export async function loginAdmin(email, password) { //funçao exportada para adminLogin 
-  const response = await fetch("/api/admin", {
+  const response = await fetch("/api/auth/login", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -11,19 +10,19 @@ export async function loginAdmin(email, password) { //funçao exportada para adm
     }),
   });
 
-  const dados = await response.json();
+  const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(dados.erro || "Erro ao fazer login");
+    throw new Error(data.erro || "Erro ao fazer login");
   }
 
-  if (dados.utilizador) {
-    localStorage.setItem("studymatch_user",JSON.stringify(dados.utilizador));
+  if (data.user) {
+    localStorage.setItem("studymatch_user",JSON.stringify(data.user));
   }
 
-  if (dados.redirecionar) {
-    window.location.href = dados.redirecionar;
+  if (data.redirecionar) {
+    window.location.href = data.redirecionar;
   }
 
-  return dados;
+  return data;
 }

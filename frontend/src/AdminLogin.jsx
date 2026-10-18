@@ -2,7 +2,7 @@ import { useState } from "react";
 import { loginAdmin } from "./Admin.js";
 import "./AdminLogin.css";
 
-export default function Login() {
+export default function Login({ onLogin }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -10,13 +10,11 @@ export default function Login() {
   e.preventDefault();
 
   try {
-    const dados = await loginAdmin(email, password);
-
-    if (dados.utilizador) {
-      onLogin();
-    }
+    await loginAdmin(email, password);
+    onLogin();
   } catch (err) {
     console.error("Erro ao fazer login:", err.message);
+    alert(err.message);
   }
 };
   return (
