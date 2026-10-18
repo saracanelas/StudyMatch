@@ -27,7 +27,7 @@ public class AuthService {
         if (admin == null) {
             return false;
         }
-        //return passwordEncoder.matches(password, admin.getPasswordAdmin()); -> utilizar este após realizaçao da criação do admin
-        return password.equals(admin.getPasswordAdmin());//return temporario para o login funcionar 
+        return passwordEncoder.matches(password, admin.getPasswordAdmin());
+        
     }
 }
