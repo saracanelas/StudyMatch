@@ -4,6 +4,7 @@ import com.studymatch.studymatch.model.Student;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -28,6 +29,11 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
      * Returns the students that attend the course with the given id.
      */
     List<Student> findByCourse_IdCourse(Long idCourse);
+
+    /**
+     * Returns the students whose number is in the given list.
+     */
+    List<Student> findByNumberStudentIn(Collection<String> numbers);
 
     /**
      * Returns the students that enrolled in the given year.
