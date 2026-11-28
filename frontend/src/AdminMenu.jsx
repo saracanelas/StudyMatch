@@ -144,7 +144,7 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                 }}
             />
         );
-            } else if (form?.type === "teacher") {
+    } else if (form?.type === "teacher") {
         formPage = (
             <TeacherFormPage
                 key={form.id ?? "new"}

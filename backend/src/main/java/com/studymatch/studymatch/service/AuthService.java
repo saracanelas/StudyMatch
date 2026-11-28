@@ -27,7 +27,7 @@ public class AuthService {
         if (admin == null) {
             return false;
         }
+
         return passwordEncoder.matches(password, admin.getPasswordAdmin());
-        
     }
 }

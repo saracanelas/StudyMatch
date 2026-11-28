@@ -1,20 +1,21 @@
-/** Checks the administrator credentials with the backend; throws an Error with the reason on failure. */
-export async function loginAdmin(email, password) {
-    const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
-    });
+export async function loginAdmin(email, password) { //method exported to adminLogin
 
-    let data = {};
-    try {
-        data = await response.json();
-    } catch {
-        // no JSON body (e.g. the backend is not running); handled below
-    }
+  const response = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      email: email.trim(),
+      password,
+    }),
+  });
 
-    if (response.status === 401) throw new Error("Email ou palavra-passe incorretos.");
-    if (!response.ok) throw new Error(data.error || "Não foi possível iniciar sessão. Verifique se o servidor está ativo.");
-    return data;
+  const data = await response.json();
+
+  if (!response.ok) {
+
+    throw new Error(data.error || "Erro ao fazer login");
+  }
+  return data;
 }
-
