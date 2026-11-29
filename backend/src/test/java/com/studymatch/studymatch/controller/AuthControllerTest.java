@@ -53,7 +53,7 @@ class AuthControllerTest {
 
         login("{\"email\":\"" + VALID_EMAIL + "\",\"password\":\"" + VALID_PASSWORD + "\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Login successful."));
+                .andExpect(jsonPath("$.message").value("Sessão iniciada com sucesso"));
 
         verify(authService).login(VALID_EMAIL, VALID_PASSWORD);
     }
@@ -65,7 +65,7 @@ class AuthControllerTest {
 
         login("{\"email\":\"" + VALID_EMAIL + "\",\"password\":\"wrong\"}")
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Invalid credentials."));
+                .andExpect(jsonPath("$.error").value("Email ou palavra-passe incorretos"));
     }
 
     // ---- Each operand of the || condition, alone ----
@@ -91,7 +91,7 @@ class AuthControllerTest {
     void oneInvalidFieldReturns400(String description, String json) throws Exception {
         login(json)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Email and password are required."));
+                .andExpect(jsonPath("$.error").value("Indique o email e a palavra-passe"));
 
         verifyNoInteractions(authService);
     }
@@ -116,7 +116,7 @@ class AuthControllerTest {
     void bothFieldsInvalidReturn400(String description, String json) throws Exception {
         login(json)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Email and password are required."));
+                .andExpect(jsonPath("$.error").value("Indique o email e a palavra-passe"));
 
         verifyNoInteractions(authService);
     }
