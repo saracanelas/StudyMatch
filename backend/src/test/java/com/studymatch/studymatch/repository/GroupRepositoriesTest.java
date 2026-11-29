@@ -38,6 +38,18 @@ class GroupRepositoriesTest {
     }
 
     @Test
+    @DisplayName("findByGroupConfigurationIdConfiguration returns every answer of the configuration")
+    void findAllAnswers() {
+        // setUp saved the answers of students "111" and "222"; sorted because the order is not guaranteed
+        List<String> students = preferenceRepository.findByGroupConfigurationIdConfiguration(
+                configuration.getIdConfiguration()).stream().map(RolePreference::getStudentNumber).sorted().toList();
+
+        assertEquals(List.of("111", "222"), students);
+        // A configuration that does not exist has no answers
+        assertTrue(preferenceRepository.findByGroupConfigurationIdConfiguration(-1L).isEmpty());
+    }
+
+    @Test
     @DisplayName("deleteByGroupConfigurationIdConfiguration removes every answer, so the configuration can be deleted")
     void deleteAllAnswersThenConfiguration() {
         preferenceRepository.deleteByGroupConfigurationIdConfiguration(configuration.getIdConfiguration());
