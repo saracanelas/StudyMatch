@@ -104,13 +104,19 @@ export async function createCourse(course) {
     return courseFromApi(createdCourse);
 }
 
-/** Saves the name and code of a course (and its units, when `unitIds` is given) and returns the updated course. */
+/**
+ * Saves the name and code of a course (and its units, when `unitIds` is given) in a single request,
+ * so the course is never left only partly changed. Returns the updated course.
+ */
 export async function updateCourse(id, course) {
     const updatedCourse = await sendRequest(`/courses/${id}`, {
         method: "PUT",
-        body: JSON.stringify({ codeCourse: course.code, nameCourse: course.name }),
+        body: JSON.stringify({
+            codeCourse: course.code,
+            nameCourse: course.name,
+            ...(course.unitIds ? { unitIds: course.unitIds } : {}),
+        }),
     });
-    if (course.unitIds) return setCourseUnits(id, course.unitIds);
     return courseFromApi(updatedCourse);
 }
 

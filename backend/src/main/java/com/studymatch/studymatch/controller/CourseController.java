@@ -58,7 +58,8 @@ public class CourseController {
     }
 
     /**
-     * PUT /api/courses/{id} - changes the code and name of a course, or returns 404 / 409 with an error message.
+     * PUT /api/courses/{id} - changes the code and name of a course and, when "unitIds" is sent, its curricular
+     * units, all in one transaction. Returns 404 (course or unit missing) / 409 (code taken) without changing anything.
      */
     @PutMapping("/{id}")
     public ResponseEntity<?> updateCourse(@PathVariable Long id, @Valid @RequestBody CourseRequest updatedCourse) {
