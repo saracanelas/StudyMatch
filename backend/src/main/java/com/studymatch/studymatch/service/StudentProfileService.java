@@ -1,7 +1,6 @@
 package com.studymatch.studymatch.service;
 
 import com.studymatch.studymatch.dto.StudentProfileResponse;
-import com.studymatch.studymatch.dto.StudentProfileResponse.ProfileStatus;
 import com.studymatch.studymatch.dto.StudentProfileResponse.UnitGrade;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.model.StudentCurricularUnit;
@@ -17,7 +16,6 @@ import java.util.List;
 
 /**
  * Builds the profile of a student from their academic record.
- * The profile is always calculated on request, so it never gets out of date when grades change.
  */
 @Service
 public class StudentProfileService {
@@ -72,8 +70,7 @@ public class StudentProfileService {
         return new StudentProfileResponse(
                 student.getIdStudent(),
                 student.getNumberStudent(),
-                graded.isEmpty() ? ProfileStatus.EMPTY : ProfileStatus.GRADES,
-                GradeAverageService.weightedAverage(graded),
+                student.getGradeAverage(),
                 graded.stream().map(UnitGrade::from).toList());
     }
 }

@@ -10,20 +10,9 @@ import java.util.List;
 public record StudentProfileResponse(
         Long idStudent,
         String numberStudent,
-        ProfileStatus status,
         Double gradeAverage,
         List<UnitGrade> grades
 ) {
-
-    /**
-     * What the profile is built from.
-     */
-    public enum ProfileStatus {
-        /** There is no data about the student yet. */
-        EMPTY,
-        /** The profile has the student's grades and average. */
-        GRADES
-    }
 
     /**
      * Grade of the student in one curricular unit.

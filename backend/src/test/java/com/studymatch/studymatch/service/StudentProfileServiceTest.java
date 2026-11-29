@@ -1,7 +1,6 @@
 package com.studymatch.studymatch.service;
 
 import com.studymatch.studymatch.dto.StudentProfileResponse;
-import com.studymatch.studymatch.dto.StudentProfileResponse.ProfileStatus;
 import com.studymatch.studymatch.dto.StudentProfileResponse.UnitGrade;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.Student;
@@ -23,20 +22,20 @@ import static org.mockito.Mockito.when;
 
 class StudentProfileServiceTest {
 
-    private static final Student student = new Student(1L, "2024001", "Ana", "ana@x.pt", 2024);
-
+    private Student student;
     private StudentRepository studentRepository;
     private StudentCurricularUnitRepository enrollmentRepository;
     private StudentProfileService service;
 
     @BeforeEach
     void setUp() {
+        student = new Student(1L, "2024001", "Ana", "ana@x.pt", 2024);
         studentRepository = Mockito.mock(StudentRepository.class);
         enrollmentRepository = Mockito.mock(StudentCurricularUnitRepository.class);
         service = new StudentProfileService(studentRepository, enrollmentRepository);
     }
 
-    private static StudentCurricularUnit graded(String code, int ects, Double grade) {
+    private StudentCurricularUnit graded(String code, int ects, Double grade) {
         CurricularUnit unit = new CurricularUnit(null, code, "Unit " + code);
         unit.setEcts(ects);
         StudentCurricularUnit enrollment = new StudentCurricularUnit(student, unit);
@@ -44,7 +43,7 @@ class StudentProfileServiceTest {
         return enrollment;
     }
 
-    private static StudentProfileResponse profileOf(StudentCurricularUnit... enrollments) {
+    private StudentProfileResponse profileOf(StudentCurricularUnit... enrollments) {
         return StudentProfileService.buildProfile(student, List.of(enrollments));
     }
 
@@ -53,7 +52,6 @@ class StudentProfileServiceTest {
     void noEnrollmentsIsEmpty() {
         StudentProfileResponse profile = profileOf();
 
-        assertEquals(ProfileStatus.EMPTY, profile.status());
         assertNull(profile.gradeAverage());
         assertTrue(profile.grades().isEmpty());
     }
@@ -63,16 +61,17 @@ class StudentProfileServiceTest {
     void ungradedEnrollmentsAreEmpty() {
         StudentProfileResponse profile = profileOf(graded("SQ", 6, null));
 
-        assertEquals(ProfileStatus.EMPTY, profile.status());
+        assertNull(profile.gradeAverage());
         assertTrue(profile.grades().isEmpty());
     }
 
     @Test
-    @DisplayName("The profile has the grades and the ECTS-weighted average: (10x3 + 16x9) / 12 = 14.5")
+    @DisplayName("The profile has the grades and the average kept in the student (not recalculated)")
     void gradesAndAverage() {
+        student.setGradeAverage(14.5);
+
         StudentProfileResponse profile = profileOf(graded("A", 3, 10.0), graded("B", 9, 16.0));
 
-        assertEquals(ProfileStatus.GRADES, profile.status());
         assertEquals(14.5, profile.gradeAverage());
         assertEquals(List.of(new UnitGrade(null, "A", "Unit A", 3, 10.0), new UnitGrade(null, "B", "Unit B", 9, 16.0)),
                 profile.grades());
@@ -83,8 +82,7 @@ class StudentProfileServiceTest {
     void ungradedUnitsAreLeftOut() {
         StudentProfileResponse profile = profileOf(graded("A", 6, 12.0), graded("B", 6, null));
 
-        assertEquals(1, profile.grades().size());
-        assertEquals(12.0, profile.gradeAverage());
+        assertEquals(List.of(new UnitGrade(null, "A", "Unit A", 6, 12.0)), profile.grades());
     }
 
     @Test
@@ -97,6 +95,7 @@ class StudentProfileServiceTest {
     @Test
     @DisplayName("calculateProfile reads the student and their enrollments")
     void calculateProfileUsesRepositories() {
+        student.setGradeAverage(18.0);
         when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
         when(enrollmentRepository.findByStudent_IdStudent(1L)).thenReturn(List.of(graded("BD", 6, 18.0)));
 
