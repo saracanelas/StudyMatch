@@ -10,23 +10,41 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import com.studymatch.studymatch.dto.CurricularUnitResponse;
+import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import java.util.Arrays;
+import java.util.Set;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class TeacherServiceTest {
 
     private TeacherRepository teacherRepository;
+    private CurricularUnitRepository unitRepository;
     private TeacherService service;
 
     @BeforeEach
     void setUp() {
         teacherRepository = Mockito.mock(TeacherRepository.class);
-        service = new TeacherService(teacherRepository);
+        unitRepository = Mockito.mock(CurricularUnitRepository.class);
+        service = new TeacherService(teacherRepository, unitRepository);
         when(teacherRepository.save(any(Teacher.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    // ... (request(...) e teacher(...) ficam como estavam) ...
+
+    private static CurricularUnit unit(Long id, String code) {
+        return new CurricularUnit(id, code, "Unit " + code);
+    }
+
+    private static List<Long> unitIdsOf(TeacherResponse response) {
+        return response.curricularUnits().stream().map(CurricularUnitResponse::idUnit).toList();
     }
 
     private static TeacherRequest request(String name, String email) {
@@ -108,5 +126,122 @@ class TeacherServiceTest {
                 () -> service.updateTeacher(1L, request("Rui", "rita@x.pt"))).getStatusCode());
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
                 () -> service.updateTeacher(99L, request("Rui", "rui@x.pt"))).getStatusCode());
+    }
+
+    // ---- getTeacherUnits ----
+
+    @Test
+    @DisplayName("getTeacherUnits returns the units of the teacher, or 404 when the teacher does not exist")
+    void getTeacherUnits() {
+        Teacher t = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        t.getCurricularUnits().add(u1);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(t));
+        when(teacherRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertEquals(List.of(CurricularUnitResponse.from(u1)), service.getTeacherUnits(1L));
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.getTeacherUnits(99L)).getStatusCode());
+    }
+
+    // ---- setTeacherUnits ----
+
+    @Test
+    @DisplayName("setTeacherUnits associates the wanted units with the teacher")
+    void setUnitsAddsNewUnits() {
+        Teacher t = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        CurricularUnit u2 = unit(2L, "U2");
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(t));
+        when(unitRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(u1, u2));
+
+        TeacherResponse result = service.setTeacherUnits(1L, List.of(1L, 2L));
+
+        assertEquals(List.of(u1, u2), t.getCurricularUnits());
+        assertEquals(List.of(1L, 2L), unitIdsOf(result));
+    }
+
+    @Test
+    @DisplayName("setTeacherUnits removes the units no longer wanted and keeps the others without duplicating them")
+    void setUnitsReplacesUnits() {
+        Teacher t = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        CurricularUnit u2 = unit(2L, "U2");
+        CurricularUnit u3 = unit(3L, "U3");
+        t.getCurricularUnits().add(u1);
+        t.getCurricularUnits().add(u2);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(t));
+        when(unitRepository.findAllById(Set.of(2L, 3L))).thenReturn(List.of(u2, u3));
+
+        TeacherResponse result = service.setTeacherUnits(1L, List.of(2L, 3L));
+
+        assertEquals(List.of(u2, u3), t.getCurricularUnits());
+        assertEquals(List.of(2L, 3L), unitIdsOf(result));
+    }
+
+    @Test
+    @DisplayName("setTeacherUnits counts a repeated id once, so there are no duplicated associations")
+    void setUnitsIgnoresRepeatedIds() {
+        Teacher t = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(t));
+        when(unitRepository.findAllById(Set.of(1L))).thenReturn(List.of(u1));
+
+        service.setTeacherUnits(1L, List.of(1L, 1L));
+        TeacherResponse result = service.setTeacherUnits(1L, List.of(1L));
+
+        assertEquals(List.of(u1), t.getCurricularUnits());
+        assertEquals(List.of(1L), unitIdsOf(result));
+    }
+
+    @Test
+    @DisplayName("setTeacherUnits with an empty list removes every unit")
+    void setUnitsEmptyListRemovesAll() {
+        Teacher t = teacher(1L, "Rui", "rui@x.pt");
+        t.getCurricularUnits().add(unit(1L, "U1"));
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(t));
+
+        TeacherResponse result = service.setTeacherUnits(1L, List.of());
+
+        assertTrue(t.getCurricularUnits().isEmpty());
+        assertTrue(result.curricularUnits().isEmpty());
+    }
+
+    @Test
+    @DisplayName("setTeacherUnits throws 404 when some unit does not exist and leaves the teacher untouched")
+    void setUnitsUnknownUnit() {
+        Teacher t = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        t.getCurricularUnits().add(u1);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(t));
+        when(unitRepository.findAllById(Set.of(2L, 3L))).thenReturn(List.of(unit(2L, "U2"))); // 3 was not found
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.setTeacherUnits(1L, List.of(2L, 3L)));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals(List.of(u1), t.getCurricularUnits());
+    }
+
+    @Test
+    @DisplayName("setTeacherUnits throws 404 when the teacher does not exist")
+    void setUnitsTeacherNotFound() {
+        when(teacherRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.setTeacherUnits(99L, List.of(1L)));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("setTeacherUnits throws 400 when the list has a null id")
+    void setUnitsNullId() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.setTeacherUnits(1L, Arrays.asList(1L, null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verifyNoInteractions(teacherRepository, unitRepository);
     }
 }

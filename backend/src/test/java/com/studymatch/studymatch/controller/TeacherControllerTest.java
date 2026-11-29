@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
+import com.studymatch.studymatch.dto.CurricularUnitResponse;
 
 import java.util.List;
 
@@ -144,6 +145,86 @@ class TeacherControllerTest {
         mockMvc.perform(put("/api/teachers/1").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Dados inválidos nos campos: emailTeacher"));
+        verifyNoInteractions(teacherService);
+    }
+
+        // ---- GET /api/teachers/{id}/units ----
+
+    @Test
+    @DisplayName("GET /api/teachers/{id}/units returns the units of the teacher, or 404 with { error }")
+    void getUnits() throws Exception {
+        when(teacherService.getTeacherUnits(1L)).thenReturn(List.of(new CurricularUnitResponse(5L, "SQ", "Software Quality")));
+        when(teacherService.getTeacherUnits(99L)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Docente 99 não encontrado"));
+
+        mockMvc.perform(get("/api/teachers/1/units"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].idUnit").value(5))
+                .andExpect(jsonPath("$[0].codeUnit").value("SQ"));
+        mockMvc.perform(get("/api/teachers/99/units"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Docente 99 não encontrado"));
+    }
+
+    @Test
+    @DisplayName("Teacher responses include the units with the field names the frontend reads")
+    void teacherResponseIncludesUnits() throws Exception {
+        when(teacherService.getTeacherById(1L)).thenReturn(new TeacherResponse(1L, "Rui Silva", "rui@studymatch.pt",
+                List.of(new CurricularUnitResponse(5L, "SQ", "Software Quality"))));
+
+        mockMvc.perform(get("/api/teachers/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.curricularUnits[0].idUnit").value(5))
+                .andExpect(jsonPath("$.curricularUnits[0].nameUnit").value("Software Quality"));
+    }
+
+    // ---- PUT /api/teachers/{id}/units ----
+
+    @Test
+    @DisplayName("PUT /api/teachers/{id}/units passes the list of ids to the service and returns 200")
+    void setUnits() throws Exception {
+        when(teacherService.setTeacherUnits(1L, List.of(1L, 2L))).thenReturn(rui());
+
+        mockMvc.perform(put("/api/teachers/1/units").contentType(MediaType.APPLICATION_JSON).content("[1,2]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idTeacher").value(1));
+        verify(teacherService).setTeacherUnits(1L, List.of(1L, 2L));
+    }
+
+    @Test
+    @DisplayName("PUT /api/teachers/{id}/units accepts an empty list")
+    void setUnitsEmptyList() throws Exception {
+        when(teacherService.setTeacherUnits(1L, List.of())).thenReturn(rui());
+
+        mockMvc.perform(put("/api/teachers/1/units").contentType(MediaType.APPLICATION_JSON).content("[]"))
+                .andExpect(status().isOk());
+        verify(teacherService).setTeacherUnits(1L, List.of());
+    }
+
+    @Test
+    @DisplayName("PUT /api/teachers/{id}/units returns 404 / 400 with { error } when the service refuses the list")
+    void setUnitsErrors() throws Exception {
+        when(teacherService.setTeacherUnits(eq(99L), any()))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Docente 99 não encontrado"));
+        when(teacherService.setTeacherUnits(eq(1L), any()))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Uma ou mais UCs indicadas não existem"));
+
+        mockMvc.perform(put("/api/teachers/99/units").contentType(MediaType.APPLICATION_JSON).content("[1]"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Docente 99 não encontrado"));
+        mockMvc.perform(put("/api/teachers/1/units").contentType(MediaType.APPLICATION_JSON).content("[7]"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Uma ou mais UCs indicadas não existem"));
+    }
+
+    @Test
+    @DisplayName("PUT /api/teachers/{id}/units with a malformed body returns 400 with { error }, without calling the service")
+    void setUnitsMalformed() throws Exception {
+        mockMvc.perform(put("/api/teachers/1/units").contentType(MediaType.APPLICATION_JSON).content("[\"abc\"]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+        mockMvc.perform(put("/api/teachers/1/units").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
         verifyNoInteractions(teacherService);
     }
 }

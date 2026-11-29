@@ -1,5 +1,5 @@
 package com.studymatch.studymatch.repository;
-
+import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.Teacher;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -7,12 +7,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 class TeacherRepositoryTest {
 
+    @Autowired private CurricularUnitRepository unitRepository;
     @Autowired private TeacherRepository teacherRepository;
     @Autowired private TestEntityManager em;
 
@@ -48,5 +50,45 @@ class TeacherRepositoryTest {
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> teacherRepository.saveAndFlush(teacher("Rita Silva", "rui@studymatch.pt")));
+    }
+
+        @Test
+    @DisplayName("The units of a teacher are persisted, loaded back, and shared units keep every teacher")
+    void unitsPersist() {
+        CurricularUnit sq = unitRepository.save(new CurricularUnit(null, "SQ", "Software Quality"));
+        CurricularUnit bd = unitRepository.save(new CurricularUnit(null, "BD", "Databases"));
+        Teacher rui = teacher("Rui Silva", "rui@studymatch.pt");
+        rui.getCurricularUnits().add(sq);
+        rui.getCurricularUnits().add(bd);
+        Teacher rita = teacher("Rita Santos", "rita@studymatch.pt");
+        rita.getCurricularUnits().add(sq);
+        Long ruiId = teacherRepository.save(rui).getIdTeacher();
+        Long ritaId = teacherRepository.save(rita).getIdTeacher();
+        em.flush();
+        em.clear();
+
+        Teacher loadedRui = teacherRepository.findById(ruiId).orElseThrow();
+        Teacher loadedRita = teacherRepository.findById(ritaId).orElseThrow();
+        assertEquals(List.of("BD", "SQ"), loadedRui.getCurricularUnits().stream().map(CurricularUnit::getCodeUnit).sorted().toList());
+        assertEquals(List.of("SQ"), loadedRita.getCurricularUnits().stream().map(CurricularUnit::getCodeUnit).toList());
+    }
+
+    @Test
+    @DisplayName("Removing a unit from a teacher only removes the association, not the unit")
+    void unitsCanBeRemoved() {
+        CurricularUnit sq = unitRepository.save(new CurricularUnit(null, "SQ", "Software Quality"));
+        Teacher rui = teacher("Rui Silva", "rui@studymatch.pt");
+        rui.getCurricularUnits().add(sq);
+        Long ruiId = teacherRepository.save(rui).getIdTeacher();
+        em.flush();
+        em.clear();
+
+        Teacher loaded = teacherRepository.findById(ruiId).orElseThrow();
+        loaded.getCurricularUnits().clear();
+        em.flush();
+        em.clear();
+
+        assertTrue(teacherRepository.findById(ruiId).orElseThrow().getCurricularUnits().isEmpty());
+        assertTrue(unitRepository.findById(sq.getIdUnit()).isPresent());
     }
 }
