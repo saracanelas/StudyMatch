@@ -62,6 +62,20 @@ class StudentRepositoriesTest {
     }
 
     @Test
+    @DisplayName("findByNumberStudentIn returns only the students with the given numbers")
+    void findByNumberIn() {
+        studentRepository.save(student("2024001", "ana@studymatch.pt"));
+        studentRepository.save(student("2024002", "bruno@studymatch.pt"));
+        studentRepository.save(student("2024003", "carla@studymatch.pt"));
+
+        // Asks for 2 existing students and one that does not exist ("999"), which is simply not returned;
+        // sorted because the database does not guarantee the order
+        List<String> found = studentRepository.findByNumberStudentIn(List.of("2024001", "2024003", "999")).stream()
+                .map(Student::getNumberStudent).sorted().toList();
+        assertEquals(List.of("2024001", "2024003"), found);
+    }
+
+    @Test
     @DisplayName("Name search, course and enrollment year queries work")
     void otherQueries() {
         Course lei = courseRepository.save(new Course(null, "LEI", "Computer Engineering"));

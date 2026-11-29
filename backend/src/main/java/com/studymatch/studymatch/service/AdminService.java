@@ -28,7 +28,7 @@ public class AdminService {
         if (adminRepository.findByEmailAdmin(request.emailAdmin()) != null) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "An administrator with this email already exists."
+                    "Já existe um administrador com este email"
             );
         }
         Admin admin = new Admin(null, request.nameAdmin(), request.emailAdmin(),
@@ -39,7 +39,7 @@ public class AdminService {
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "It was not possible to create the administrator."
+                    "Não foi possível criar o administrador"
             );
         }
     }
