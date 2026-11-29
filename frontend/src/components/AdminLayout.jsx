@@ -13,6 +13,7 @@ import {
     LogoutIcon,
     ShareIcon,
     SlidersIcon,
+    TeacherIcon,
     UsersIcon,
 } from "./Icons";
 
@@ -25,6 +26,7 @@ const NAV_SECTIONS = [
             { label: "Cursos e UCs", icon: CapIcon, section: "catalog" },
             { label: "Estudantes", icon: UsersIcon, section: "students" },
             { label: "Alunos das UCs", icon: ShareIcon, section: "unitStudents" },
+            { label: "Docentes", icon: TeacherIcon, section: "teachers" },
             { label: "Grupos", icon: GroupsIcon, section: "groups" },
         ],
     },
@@ -84,6 +86,7 @@ const SECTION_LABELS = {
     catalog: "Cursos e UCs",
     students: "Estudantes",
     unitStudents: "Alunos das UCs",
+    teachers: "Docentes",
     groups: "Configuração de grupos",
     rolePreferences: "Preferências de roles",
 };

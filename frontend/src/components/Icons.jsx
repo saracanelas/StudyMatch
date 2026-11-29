@@ -181,3 +181,11 @@ export const ShareIcon = (p) => (
         <path d="M7.5 7.5 16.3 9.3M17 12l-6.6 4.6" />
     </Icon>
 );
+
+export const TeacherIcon = (p) => (
+    <Icon {...p}>
+        <path d="M3 4h18" />
+        <path d="M5 4v9a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 13V4" />
+        <path d="M12 14.5V18M8 21l4-3 4 3" />
+    </Icon>
+);

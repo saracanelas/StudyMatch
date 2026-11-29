@@ -1,0 +1,78 @@
+package com.studymatch.studymatch.controller;
+
+import com.studymatch.studymatch.dto.TeacherRequest;
+import com.studymatch.studymatch.dto.TeacherResponse;
+import com.studymatch.studymatch.service.TeacherService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/teachers")
+public class TeacherController {
+
+    private final TeacherService teacherService;
+
+    /**
+     * Receives the service that holds the teacher logic.
+     */
+    public TeacherController(TeacherService teacherService) {
+        this.teacherService = teacherService;
+    }
+
+    /**
+     * GET /api/teachers - lists all teachers.
+     */
+    @GetMapping
+    public List<TeacherResponse> getAllTeachers() {
+        return teacherService.getAllTeachers();
+    }
+
+    /**
+     * GET /api/teachers/{id} - returns one teacher, or 404 with an error message.
+     */
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getTeacherById(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(teacherService.getTeacherById(id));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
+     * POST /api/teachers - creates a teacher from its name and e-mail, or returns 409 if the e-mail is taken.
+     */
+    @PostMapping
+    public ResponseEntity<?> createTeacher(@Valid @RequestBody TeacherRequest newTeacher) {
+        try {
+            return ResponseEntity.status(HttpStatus.CREATED).body(teacherService.createTeacher(newTeacher));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
+     * PUT /api/teachers/{id} - changes the name and e-mail of a teacher, or returns 404 / 409 with an error message.
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<?> updateTeacher(@PathVariable Long id, @Valid @RequestBody TeacherRequest updatedTeacher) {
+        try {
+            return ResponseEntity.ok(teacherService.updateTeacher(id, updatedTeacher));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
+     * Turns an error thrown by the service into a response with its status code and { "error": message }.
+     */
+    private ResponseEntity<Map<String, String>> errorResponse(ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", e.getReason()));
+    }
+}
