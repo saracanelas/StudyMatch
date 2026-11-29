@@ -24,21 +24,22 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<Map<String, String>> login(@Valid @RequestBody LoginRequest credentials,
                                                      BindingResult validation) {
-        // BindingResult keeps the { "error": message } body, which the frontend reads on every failed login
+        // With BindingResult, Spring does not throw on invalid fields: this method answers itself,
+        // with a login-specific message instead of the generic one from ValidationErrorHandler
         if (validation.hasErrors()) {
             return ResponseEntity.badRequest().body(
-                    Map.of("error", "Email and password are required.")
+                    Map.of("error", "Indique o email e a palavra-passe")
             );
         }
 
         boolean authenticated = authService.login(credentials.email(), credentials.password());
 
         if (!authenticated) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid credentials."));
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Email ou palavra-passe incorretos"));
         }
 
         return ResponseEntity.ok(
-                Map.of("message", "Login successful.")
+                Map.of("message", "Sessão iniciada com sucesso")
         );
     }
 }
