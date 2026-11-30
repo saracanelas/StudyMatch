@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import com.studymatch.studymatch.dto.CurricularUnitResponse;
 
 import java.util.List;
 import java.util.Map;
@@ -68,7 +69,30 @@ public class TeacherController {
             return errorResponse(e);
         }
     }
-
+    /**
+     * GET /api/teachers/{id}/units - lists the curricular units taught by a teacher, or 404 with an error message.
+     */
+    @GetMapping("/{id}/units")
+    public ResponseEntity<?> getTeacherUnits(@PathVariable Long id) {
+        try {
+            List<CurricularUnitResponse> units = teacherService.getTeacherUnits(id);
+            return ResponseEntity.ok(units);
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+    /**
+     * PUT /api/teachers/{id}/units - sets the curricular units of a teacher from a list of unit ids, e.g. [1, 2].
+     * Units missing from the list are removed from the teacher. Returns 404 if the teacher or a unit does not exist.
+     */
+    @PutMapping("/{id}/units")
+    public ResponseEntity<?> setTeacherUnits(@PathVariable Long id, @RequestBody List<Long> unitIds) {
+        try {
+            return ResponseEntity.ok(teacherService.setTeacherUnits(id, unitIds));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
     /**
      * Turns an error thrown by the service into a response with its status code and { "error": message }.
      */

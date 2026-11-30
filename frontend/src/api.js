@@ -40,11 +40,12 @@ const studentToApi = (student) => ({
     course: student.courseId ? { idCourse: student.courseId } : null,
 });
 
-/** Teacher: { id, name, email }. */
+/** Teacher: { id, name, email, unitIds }. */
 const teacherFromApi = (teacher) => ({
     id: teacher.idTeacher,
     name: teacher.nameTeacher,
     email: teacher.emailTeacher,
+    unitIds: (teacher.curricularUnits ?? []).map((unit) => unit.idUnit),
 });
 
 /** Teacher as expected by the backend, from the form data of TeacherFormPage. */
@@ -203,11 +204,27 @@ export async function createTeacher(teacher) {
     return teacherFromApi(createdTeacher);
 }
 
-/** Saves the data of a teacher and returns the updated teacher. */
+/** Saves the data of a teacher (and the units they teach, when `unitIds` is given) and returns the updated teacher. */
 export async function updateTeacher(id, teacher) {
     const updatedTeacher = await sendRequest(`/teachers/${id}`, {
         method: "PUT",
         body: JSON.stringify(teacherToApi(teacher)),
+    });
+    if (teacher.unitIds) return setTeacherUnits(id, teacher.unitIds);
+    return teacherFromApi(updatedTeacher);
+}
+
+/** Returns the curricular units taught by a teacher. */
+export async function getTeacherUnits(id) {
+    const units = await sendRequest(`/teachers/${id}/units`);
+    return units.map(curricularUnitFromApi);
+}
+
+/** Replaces the curricular units taught by a teacher and returns the updated teacher. */
+export async function setTeacherUnits(id, unitIds) {
+    const updatedTeacher = await sendRequest(`/teachers/${id}/units`, {
+        method: "PUT",
+        body: JSON.stringify(unitIds),
     });
     return teacherFromApi(updatedTeacher);
 }

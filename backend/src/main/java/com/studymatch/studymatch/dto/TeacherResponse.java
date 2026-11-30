@@ -2,15 +2,30 @@ package com.studymatch.studymatch.dto;
 
 import com.studymatch.studymatch.model.Teacher;
 
+import java.util.List;
+
 /**
- * Teacher data returned to the client.
+ * Teacher data returned to the client, including the curricular units they teach.
  */
-public record TeacherResponse(Long idTeacher, String nameTeacher, String emailTeacher) {
+public record TeacherResponse(Long idTeacher, String nameTeacher, String emailTeacher,
+                              List<CurricularUnitResponse> curricularUnits) {
 
     /**
-     * Builds the response from a teacher entity.
+     * Response of a teacher without curricular units.
+     */
+    public TeacherResponse(Long idTeacher, String nameTeacher, String emailTeacher) {
+        this(idTeacher, nameTeacher, emailTeacher, List.of());
+    }
+
+    /**
+     * Builds the response from a teacher entity. Must run inside a transaction, as the units are loaded lazily.
      */
     public static TeacherResponse from(Teacher teacher) {
-        return new TeacherResponse(teacher.getIdTeacher(), teacher.getNameTeacher(), teacher.getEmailTeacher());
+        return new TeacherResponse(
+                teacher.getIdTeacher(),
+                teacher.getNameTeacher(),
+                teacher.getEmailTeacher(),
+                teacher.getCurricularUnits().stream().map(CurricularUnitResponse::from).toList()
+        );
     }
 }

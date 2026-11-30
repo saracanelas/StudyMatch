@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button, CountPill, ErrorBanner, SearchInput } from "../components/ui";
 import { initials, matchesQuery } from "../components/format";
 import { EditPill, Pagination } from "../components/widgets";
@@ -8,13 +8,17 @@ const PAGE_SIZE = 7;
 
 const formatTime = (date) => date?.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
 
-/** "Docentes" page: searchable, paginated list of teachers, with buttons to create and edit them. */
-export default function TeachersPage({ teachers, isLoading, loadError, lastUpdated, onNewTeacher, onEditTeacher }) {
+/** "Docentes" page: searchable, paginated list of teachers and the UCs they teach, with buttons to create and edit them. */
+export default function TeachersPage({ teachers, units, isLoading, loadError, lastUpdated, onNewTeacher, onEditTeacher }) {
     const [query, setQuery] = useState("");
     const [page, setPage] = useState(1);
 
+    const unitsById = useMemo(() => new Map(units.map((unit) => [unit.id, unit])), [units]);
+    /** The units taught by a teacher, as { id, name, code } objects. */
+    const unitsOf = (teacher) => teacher.unitIds.map((id) => unitsById.get(id)).filter(Boolean);
+
     const visibleTeachers = teachers
-        .filter((teacher) => matchesQuery(query, teacher.name, teacher.email))
+        .filter((teacher) => matchesQuery(query, teacher.name, teacher.email, ...unitsOf(teacher).map((unit) => unit.code)))
         .sort((a, b) => a.name.localeCompare(b.name, "pt"));
     const pageCount = Math.max(1, Math.ceil(visibleTeachers.length / PAGE_SIZE));
     const currentPage = Math.min(page, pageCount);
@@ -48,8 +52,8 @@ export default function TeachersPage({ teachers, isLoading, loadError, lastUpdat
                         </h2>
                         <SearchInput
                             className="mt-4"
-                            placeholder="Pesquisar por nome ou email..."
-                            aria-label="Pesquisar por nome ou email"
+                            placeholder="Pesquisar por nome, email ou UC..."
+                            aria-label="Pesquisar por nome, email ou UC"
                             value={query}
                             onChange={(event) => {
                                 setQuery(event.target.value);
@@ -63,8 +67,9 @@ export default function TeachersPage({ teachers, isLoading, loadError, lastUpdat
                             <thead>
                                 <tr className="border-y border-line text-[10px] font-medium tracking-wide text-muted uppercase">
                                     <th className="py-3 pl-4 font-medium">Docente</th>
-                                    <th className="w-[38%] font-medium">Email</th>
-                                    <th className="w-[14%] pr-4 font-medium">Ações</th>
+                                    <th className="w-[28%] font-medium">Email</th>
+                                    <th className="w-[22%] font-medium">UCs</th>
+                                    <th className="w-[12%] pr-4 font-medium">Ações</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -79,6 +84,9 @@ export default function TeachersPage({ teachers, isLoading, loadError, lastUpdat
                                             </div>
                                         </td>
                                         <td className="text-xs text-muted">{teacher.email}</td>
+                                        <td className="max-w-0 pr-3 text-xs text-muted" title={unitsOf(teacher).map((unit) => unit.name).join(", ") || undefined}>
+                                            <p className="truncate">{unitsOf(teacher).map((unit) => unit.code).join(", ") || "—"}</p>
+                                        </td>
                                         <td className="pr-4">
                                             <EditPill onClick={() => onEditTeacher(teacher.id)} />
                                         </td>
@@ -105,7 +113,7 @@ export default function TeachersPage({ teachers, isLoading, loadError, lastUpdat
             <div className="mt-5 flex flex-col gap-2 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
                 <p className="flex items-center gap-2">
                     <InfoIcon size={14} />
-                    Use “Editar” para alterar o nome ou o email de um docente.
+                    Use “Editar” para alterar os dados de um docente e as UCs que leciona.
                 </p>
                 {lastUpdated && <p className="text-subtle">Atualizado hoje, às {formatTime(lastUpdated)}</p>}
             </div>

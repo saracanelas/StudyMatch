@@ -28,7 +28,12 @@ class CourseControllerTest {
     @BeforeEach
     void setUp() {
         courseService = Mockito.mock(CourseService.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new CourseController(courseService)).build();
+        // standaloneSetup only loads this controller, so it does not find the global ValidationErrorHandler
+        // on its own; registering it here makes the test answer like the real application
+        // (e.g. { "error": ... } for /api/courses/abc instead of an empty body)
+        mockMvc = MockMvcBuilders.standaloneSetup(new CourseController(courseService))
+                .setControllerAdvice(new ValidationErrorHandler())
+                .build();
     }
 
     private static String body(String code, String name) {
@@ -96,10 +101,12 @@ class CourseControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/courses/{id} with a non-numeric id returns 400")
+    @DisplayName("GET /api/courses/{id} with a non-numeric id returns 400 with { error }")
     void getCourseByIdInvalidId() throws Exception {
+        // "abc" cannot be converted to the Long id, so the service is never called
         mockMvc.perform(get("/api/courses/abc"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("O endereço pedido tem um valor inválido"));
 
         verifyNoInteractions(courseService);
     }
