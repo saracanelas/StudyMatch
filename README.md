@@ -77,6 +77,40 @@ npm run dev
 
 The frontend will normally be available at `http://localhost:5173`.
 
+### Development Test Data (seed)
+
+To test the student profile and the group formation by hand, the backend can fill
+the database with test data when it starts with the Spring profile `dev`:
+2 courses, 6 curricular units, 4 teachers, 34 students with grades, a group
+configuration per unit and the students' role preferences. It includes edge cases:
+students without grades (cold start), grades of 0 and 20, students without role
+preferences, a role ("Líder" in ES) wanted by many more students than there are
+places, and units whose number of students is not divisible by the group size.
+
+On Windows:
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+On macOS or Linux:
+
+```bash
+cd backend
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+In IntelliJ, set `dev` in the *Active profiles* field of the run configuration
+(or the environment variable `SPRING_PROFILES_ACTIVE=dev`).
+
+- The seed only runs with the `dev` profile: never in the tests or in production.
+- It is inserted only once: restarting the application does not duplicate the data.
+- If the database already has data with the same codes or e-mails, the seed is
+  skipped with a warning in the log. To apply it, drop the `studymatch` database
+  and start the backend again.
+- Seeded students have the numbers `2026001` to `2026034`.
+
 ## Build and Test
 
 The Maven Wrapper allows the backend to be built without requiring a global
