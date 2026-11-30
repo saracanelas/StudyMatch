@@ -204,13 +204,18 @@ export async function createTeacher(teacher) {
     return teacherFromApi(createdTeacher);
 }
 
-/** Saves the data of a teacher (and the units they teach, when `unitIds` is given) and returns the updated teacher. */
+/**
+ * Saves the data of a teacher (and the units they teach, when `unitIds` is given) in a single request,
+ * so the teacher is never left only partly changed. Returns the updated teacher.
+ */
 export async function updateTeacher(id, teacher) {
     const updatedTeacher = await sendRequest(`/teachers/${id}`, {
         method: "PUT",
-        body: JSON.stringify(teacherToApi(teacher)),
+        body: JSON.stringify({
+            ...teacherToApi(teacher),
+            ...(teacher.unitIds ? { unitIds: teacher.unitIds } : {}),
+        }),
     });
-    if (teacher.unitIds) return setTeacherUnits(id, teacher.unitIds);
     return teacherFromApi(updatedTeacher);
 }
 

@@ -60,12 +60,23 @@ public class TeacherService {
     }
 
     /**
-     * Changes the name and e-mail of an existing teacher, keeping e-mails unique.
+     * Changes the name and e-mail of an existing teacher, keeping e-mails unique, and, when
+     * {@code unitIds} is given, replaces the units they teach in the same transaction.
+     * Everything is validated before anything changes, so on error the teacher is left untouched.
      */
     @Transactional
     public TeacherResponse updateTeacher(Long id, TeacherRequest updatedTeacher) {
         Teacher teacher = findTeacherOrThrow(id);
-        copyFields(updatedTeacher, teacher, id);
+        String email = checkedEmail(updatedTeacher, id);
+        List<CurricularUnit> wantedUnits = updatedTeacher.unitIds() == null
+                ? null
+                : findUnitsOrThrow(updatedTeacher.unitIds());
+
+        teacher.setNameTeacher(updatedTeacher.nameTeacher().trim());
+        teacher.setEmailTeacher(email);
+        if (wantedUnits != null) {
+            replaceUnits(teacher, wantedUnits);
+        }
         return TeacherResponse.from(teacher); // saved automatically when the transaction ends
     }
 
@@ -84,17 +95,42 @@ public class TeacherService {
      */
     @Transactional
     public TeacherResponse setTeacherUnits(Long id, List<Long> unitIds) {
+        checkNoNullIds(unitIds);
+        Teacher teacher = findTeacherOrThrow(id);
+        replaceUnits(teacher, findUnitsOrThrow(unitIds));
+        return TeacherResponse.from(teacher); // saved automatically when the transaction ends
+    }
+
+    /**
+     * Fails with 400 if the list of unit ids contains a null id.
+     */
+    private void checkNoNullIds(List<Long> unitIds) {
         if (unitIds.stream().anyMatch(Objects::isNull)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A lista de UCs contém um id inválido");
         }
-        Teacher teacher = findTeacherOrThrow(id);
+    }
 
+    /**
+     * Loads the units with the given ids (repeated ids count once), or fails with 400 for a null id
+     * and 404 if any unit is missing.
+     */
+    private List<CurricularUnit> findUnitsOrThrow(List<Long> unitIds) {
+        checkNoNullIds(unitIds);
         Set<Long> wantedUnitIds = new HashSet<>(unitIds);
         List<CurricularUnit> wantedUnits = curricularUnitRepository.findAllById(wantedUnitIds);
         if (wantedUnits.size() != wantedUnitIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Uma ou mais UCs indicadas não existem");
         }
+        return wantedUnits;
+    }
 
+    /**
+     * Makes the units taught by the teacher exactly the given ones, without duplicating any.
+     */
+    private void replaceUnits(Teacher teacher, List<CurricularUnit> wantedUnits) {
+        Set<Long> wantedUnitIds = wantedUnits.stream()
+                .map(CurricularUnit::getIdUnit)
+                .collect(Collectors.toSet());
         teacher.getCurricularUnits().removeIf(unit -> !wantedUnitIds.contains(unit.getIdUnit()));
 
         Set<Long> currentUnitIds = teacher.getCurricularUnits().stream()
@@ -103,8 +139,6 @@ public class TeacherService {
         wantedUnits.stream()
                 .filter(unit -> !currentUnitIds.contains(unit.getIdUnit()))
                 .forEach(teacher.getCurricularUnits()::add);
-
-        return TeacherResponse.from(teacher); // saved automatically when the transaction ends
     }
 
     /**
@@ -112,15 +146,23 @@ public class TeacherService {
      * is not used by another teacher (`ownId` is the id of the teacher being edited, or null).
      */
     private void copyFields(TeacherRequest source, Teacher target, Long ownId) {
+        String email = checkedEmail(source, ownId);
+        target.setNameTeacher(source.nameTeacher().trim());
+        target.setEmailTeacher(email);
+    }
+
+    /**
+     * Returns the e-mail of `source` normalized (trimmed, lower case), or fails with 409 if another
+     * teacher already uses it (`ownId` is the id of the teacher being edited, or null).
+     */
+    private String checkedEmail(TeacherRequest source, Long ownId) {
         String email = source.emailTeacher().trim().toLowerCase(Locale.ROOT);
 
         Teacher sameEmail = teacherRepository.findByEmailTeacher(email);
         if (sameEmail != null && !sameEmail.getIdTeacher().equals(ownId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe um docente com o email " + email);
         }
-
-        target.setNameTeacher(source.nameTeacher().trim());
-        target.setEmailTeacher(email);
+        return email;
     }
 
     /**

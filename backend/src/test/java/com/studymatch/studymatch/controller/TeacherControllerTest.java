@@ -138,6 +138,41 @@ class TeacherControllerTest {
     }
 
     @Test
+    @DisplayName("PUT /api/teachers/{id} passes name, e-mail and unitIds to the service in a single request")
+    void updateWithUnitIds() throws Exception {
+        when(teacherService.updateTeacher(eq(1L), any(TeacherRequest.class))).thenReturn(rui());
+
+        mockMvc.perform(put("/api/teachers/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameTeacher\":\"Rui Silva\",\"emailTeacher\":\"rui@studymatch.pt\",\"unitIds\":[1,2]}"))
+                .andExpect(status().isOk());
+
+        verify(teacherService).updateTeacher(1L, new TeacherRequest("Rui Silva", "rui@studymatch.pt", List.of(1L, 2L)));
+    }
+
+    @Test
+    @DisplayName("PUT /api/teachers/{id} without unitIds sends null so the units are kept")
+    void updateWithoutUnitIds() throws Exception {
+        when(teacherService.updateTeacher(eq(1L), any(TeacherRequest.class))).thenReturn(rui());
+
+        mockMvc.perform(put("/api/teachers/1").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isOk());
+
+        verify(teacherService).updateTeacher(1L, new TeacherRequest("Rui Silva", "rui@studymatch.pt", null));
+    }
+
+    @Test
+    @DisplayName("PUT /api/teachers/{id} returns 404 with { error } when a unit in unitIds does not exist")
+    void updateUnknownUnit() throws Exception {
+        when(teacherService.updateTeacher(eq(1L), any(TeacherRequest.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Uma ou mais UCs indicadas não existem"));
+
+        mockMvc.perform(put("/api/teachers/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameTeacher\":\"Rui Silva\",\"emailTeacher\":\"rui@studymatch.pt\",\"unitIds\":[99]}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Uma ou mais UCs indicadas não existem"));
+    }
+
+    @Test
     @DisplayName("PUT /api/teachers/{id} with invalid fields returns 400, without calling the service")
     void updateInvalid() throws Exception {
         String body = "{\"nameTeacher\":\"Rui\",\"emailTeacher\":\"bad\"}";
