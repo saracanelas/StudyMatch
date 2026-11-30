@@ -149,6 +149,7 @@ export default function AdminMenu({ adminEmail, onLogout }) {
             <TeacherFormPage
                 key={form.id ?? "new"}
                 teacher={teachers.find((teacher) => teacher.id === form.id)}
+                units={units}
                 onCancel={() => setForm(null)}
                 onSaved={async (saved, isEditing) => {
                     await afterSave(isEditing ? "Docente atualizado." : "Docente criado.");
@@ -189,6 +190,7 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                     ) : section === "teachers" ? (
                         <TeachersPage
                             teachers={teachers}
+                            units={units}
                             isLoading={isLoading}
                             loadError={loadError}
                             lastUpdated={lastUpdated}

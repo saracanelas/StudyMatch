@@ -1,40 +1,66 @@
 import { useState } from "react";
-import { createTeacher, updateTeacher } from "../api";
+import { createTeacher, setTeacherUnits, updateTeacher } from "../api";
+import AssociationPicker from "../components/AssociationPicker";
 import { Button, ErrorBanner, Field, FormPage, SectionTitle } from "../components/ui";
 import { CheckIcon, PlusIcon } from "../components/Icons";
 
+const UC_NOUN = { singular: "UC", plural: "UCs", gender: "f" };
+
 /** "Adicionar docente" / "Editar docente" page. Pass `teacher` to edit it. */
-export default function TeacherFormPage({ teacher, onCancel, onSaved }) {
+export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
     const isEditing = Boolean(teacher);
     const [form, setForm] = useState({
         name: teacher?.name ?? "",
         email: teacher?.email ?? "",
     });
+    const [unitIds, setUnitIds] = useState(teacher?.unitIds ?? []);
+    // Id of the teacher being saved: known from the start when editing, and after the first save when creating
+    const [savedId, setSavedId] = useState(teacher?.id ?? null);
     const [errorMessage, setErrorMessage] = useState("");
     const [isSaving, setIsSaving] = useState(false);
 
     const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
 
-    /** Creates or updates the teacher. */
+    /** Creates or updates the teacher (name, e-mail and taught UCs). */
     async function handleSubmit(event) {
         event.preventDefault();
         setIsSaving(true);
         setErrorMessage("");
         try {
             const data = { name: form.name.trim(), email: form.email.trim() };
-            const saved = isEditing ? await updateTeacher(teacher.id, data) : await createTeacher(data);
-            await onSaved(saved, isEditing);
+            let teacherId = savedId;
+            if (teacherId === null) {
+                teacherId = (await createTeacher(data)).id;
+                // Remembered so that, if saving the UCs fails, trying again updates this teacher instead of creating a duplicate
+                setSavedId(teacherId);
+                if (unitIds.length > 0) {
+                    try {
+                        await setTeacherUnits(teacherId, unitIds);
+                    } catch (error) {
+                        throw new Error(`Docente criado, mas não foi possível guardar as UCs: ${error.message}`, { cause: error });
+                    }
+                }
+            } else {
+                await updateTeacher(teacherId, { ...data, unitIds });
+            }
+            await onSaved({ id: teacherId }, isEditing);
         } catch (error) {
             setErrorMessage(error.message);
             setIsSaving(false);
         }
     }
 
+    const selectedCount = unitIds.length;
+
     return (
         <FormPage
             breadcrumb={["Docentes", isEditing ? "Editar docente" : "Adicionar docente"]}
             title={isEditing ? "Editar docente" : "Adicionar docente"}
-            description={isEditing ? "Atualize o nome e o email do docente." : "Registe um docente com nome e email."}
+            description={
+                isEditing
+                    ? "Atualize os dados do docente e gerencie as UCs que leciona."
+                    : "Registe um docente com nome e email. Pode associá-lo às UCs que leciona agora ou mais tarde."
+            }
             showRequiredHint
             onClose={onCancel}
             onSubmit={handleSubmit}
@@ -63,6 +89,30 @@ export default function TeacherFormPage({ teacher, onCancel, onSaved }) {
                     value={form.email}
                     onChange={update("email")}
                     hint="Único no sistema."
+                />
+            </section>
+
+            <section className="space-y-5">
+                <SectionTitle
+                    title="UCs lecionadas"
+                    aside={isEditing ? `${selectedCount} UCs` : `${selectedCount} selecionada${selectedCount === 1 ? "" : "s"}`}
+                    description={
+                        isEditing
+                            ? "Associe ou desassocie UCs deste docente. Desassociar não elimina a UC do catálogo."
+                            : "Selecione as UCs que o docente leciona. Uma UC pode ter vários docentes."
+                    }
+                />
+                <AssociationPicker
+                    mode={isEditing ? "edit" : "create"}
+                    items={units}
+                    initialIds={teacher?.unitIds}
+                    selectedIds={unitIds}
+                    onChange={setUnitIds}
+                    searchPlaceholder={isEditing ? "Pesquisar UCs para associar…" : "Pesquisar UCs por nome ou código…"}
+                    catalogTitle="UCs do catálogo"
+                    associatedTitle="UCs lecionadas"
+                    noun={UC_NOUN}
+                    emptyCatalogText="Ainda não há UCs no catálogo. Pode criar o docente e associar UCs depois."
                 />
             </section>
         </FormPage>

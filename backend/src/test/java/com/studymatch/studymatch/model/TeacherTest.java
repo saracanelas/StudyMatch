@@ -7,7 +7,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
+import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TeacherTest {
@@ -70,5 +70,18 @@ class TeacherTest {
         assertEquals(7L, t.getIdTeacher());
         assertEquals("New", t.getNameTeacher());
         assertEquals("new@x.pt", t.getEmailTeacher());
+    }
+
+        @Test
+    @DisplayName("A new teacher teaches no curricular units, and units can be added and removed")
+    void unitsStartEmpty() {
+        Teacher t = valid();
+        assertTrue(t.getCurricularUnits().isEmpty());
+
+        CurricularUnit unit = new CurricularUnit(1L, "SQ", "Software Quality");
+        t.getCurricularUnits().add(unit);
+        assertEquals(List.of(unit), t.getCurricularUnits());
+        t.getCurricularUnits().remove(unit);
+        assertTrue(t.getCurricularUnits().isEmpty());
     }
 }
