@@ -79,6 +79,30 @@ class TeacherControllerTest {
     }
 
     @Test
+    @DisplayName("POST /api/teachers passes name, e-mail and unitIds to the service in a single request")
+    void createWithUnitIds() throws Exception {
+        when(teacherService.createTeacher(any(TeacherRequest.class))).thenReturn(rui());
+
+        mockMvc.perform(post("/api/teachers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameTeacher\":\"Rui Silva\",\"emailTeacher\":\"rui@studymatch.pt\",\"unitIds\":[1,2]}"))
+                .andExpect(status().isCreated());
+
+        verify(teacherService).createTeacher(new TeacherRequest("Rui Silva", "rui@studymatch.pt", List.of(1L, 2L)));
+    }
+
+    @Test
+    @DisplayName("POST /api/teachers returns 400 with { error } when unitIds has an invalid id")
+    void createInvalidUnitId() throws Exception {
+        when(teacherService.createTeacher(any(TeacherRequest.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "A lista de UCs contém um id inválido"));
+
+        mockMvc.perform(post("/api/teachers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameTeacher\":\"Rui Silva\",\"emailTeacher\":\"rui@studymatch.pt\",\"unitIds\":[1,null]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("A lista de UCs contém um id inválido"));
+    }
+
+    @Test
     @DisplayName("POST /api/teachers returns 409 with { error } when the e-mail is taken")
     void createConflict() throws Exception {
         when(teacherService.createTeacher(any(TeacherRequest.class)))

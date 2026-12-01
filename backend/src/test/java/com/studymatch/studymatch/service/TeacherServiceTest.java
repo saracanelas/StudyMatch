@@ -129,6 +129,54 @@ class TeacherServiceTest {
     }
 
     @Test
+    @DisplayName("createTeacher with unitIds saves the teacher already teaching those units")
+    void createTeacherWithUnitIds() {
+        CurricularUnit u1 = unit(1L, "U1");
+        CurricularUnit u2 = unit(2L, "U2");
+        when(unitRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(u1, u2));
+
+        TeacherResponse result = service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L, 2L)));
+
+        assertEquals(List.of(1L, 2L), unitIdsOf(result));
+        verify(teacherRepository).save(argThat(t -> t.getCurricularUnits().equals(List.of(u1, u2))));
+    }
+
+    @Test
+    @DisplayName("createTeacher with an unknown unit throws 404 and does not save the teacher")
+    void createTeacherUnknownUnitSavesNothing() {
+        when(unitRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(unit(1L, "U1"))); // 2 was not found
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L, 2L))));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(teacherRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("createTeacher with a null unit id throws 400 and does not save the teacher")
+    void createTeacherNullUnitIdSavesNothing() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", Arrays.asList(1L, null))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(teacherRepository, never()).save(any());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("createTeacher with a taken e-mail throws 409 before looking up the units")
+    void createTeacherConflictDoesNotLookUpUnits() {
+        when(teacherRepository.findByEmailTeacher("rui@x.pt")).thenReturn(teacher(5L, "Other", "rui@x.pt"));
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L))));
+
+        verify(teacherRepository, never()).save(any());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
     @DisplayName("updateTeacher without unitIds leaves the units untouched")
     void updateTeacherWithoutUnitIdsKeepsUnits() {
         Teacher stored = teacher(1L, "Rui", "rui@x.pt");

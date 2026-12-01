@@ -47,7 +47,9 @@ public class TeacherController {
     }
 
     /**
-     * POST /api/teachers - creates a teacher from its name and e-mail, or returns 409 if the e-mail is taken.
+     * POST /api/teachers - creates a teacher from its name and e-mail and, when "unitIds" is sent, with the units
+     * they teach, all in one transaction. Returns 400 (invalid unit id) / 404 (unit missing) / 409 (e-mail taken)
+     * without creating anything.
      */
     @PostMapping
     public ResponseEntity<?> createTeacher(@Valid @RequestBody TeacherRequest newTeacher) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createCourse, setCourseUnits, updateCourse } from "../api";
+import { createCourse, updateCourse } from "../api";
 import AssociationPicker from "../components/AssociationPicker";
 import { Button, ErrorBanner, Field, FormPage, Notice, SectionTitle } from "../components/ui";
 import { CheckIcon, PlusIcon } from "../components/Icons";
@@ -22,13 +22,10 @@ export default function CourseFormPage({ course, units, onCancel, onSaved }) {
         setErrorMessage("");
         try {
             const data = { name: name.trim(), code: code.trim(), unitIds };
-            let courseId = course?.id;
-            if (isEditing) {
-                await updateCourse(courseId, data);
-            } else {
-                courseId = (await createCourse(data)).id;
-                if (unitIds.length > 0) await setCourseUnits(courseId, unitIds);
-            }
+            // One request each way: the course and its UCs are saved together or not at all
+            const courseId = isEditing
+                ? (await updateCourse(course.id, data)).id
+                : (await createCourse(data)).id;
             await onSaved({ courseId });
         } catch (error) {
             setErrorMessage(error.message);

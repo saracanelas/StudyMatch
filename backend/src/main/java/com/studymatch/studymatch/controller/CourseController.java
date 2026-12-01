@@ -46,7 +46,9 @@ public class CourseController {
     }
 
     /**
-     * POST /api/courses - creates a course from its code and name, or returns 409 if the code is taken.
+     * POST /api/courses - creates a course from its code and name and, when "unitIds" is sent, with its curricular
+     * units, all in one transaction. Returns 400 (invalid unit id) / 404 (unit missing) / 409 (code taken)
+     * without creating anything.
      */
     @PostMapping
     public ResponseEntity<?> createCourse(@Valid @RequestBody CourseRequest newCourse) {
@@ -59,7 +61,8 @@ public class CourseController {
 
     /**
      * PUT /api/courses/{id} - changes the code and name of a course and, when "unitIds" is sent, its curricular
-     * units, all in one transaction. Returns 404 (course or unit missing) / 409 (code taken) without changing anything.
+     * units, all in one transaction. Returns 400 (invalid unit id) / 404 (course or unit missing) / 409 (code taken)
+     * without changing anything.
      */
     @PutMapping("/{id}")
     public ResponseEntity<?> updateCourse(@PathVariable Long id, @Valid @RequestBody CourseRequest updatedCourse) {

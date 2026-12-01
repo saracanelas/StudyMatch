@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -47,7 +48,9 @@ public class CourseService {
     }
 
     /**
-     * Saves a new course, refusing it if another course already uses the same code.
+     * Saves a new course, refusing it if another course already uses the same code, and, when
+     * {@code unitIds} is given, associates its curricular units in the same transaction.
+     * Everything is validated before saving, so on error no course is created.
      */
     @Transactional
     public CourseResponse createCourse(CourseRequest newCourse) {
@@ -55,7 +58,12 @@ public class CourseService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Já existe um curso com o código " + newCourse.codeCourse());
         }
+        List<CurricularUnit> wantedUnits = newCourse.unitIds() == null
+                ? List.of()
+                : findUnitsOrThrow(newCourse.unitIds());
+
         Course course = new Course(null, newCourse.codeCourse(), newCourse.nameCourse());
+        replaceUnits(course, wantedUnits);
         return CourseResponse.from(courseRepository.save(course));
     }
 
@@ -96,9 +104,13 @@ public class CourseService {
     }
 
     /**
-     * Loads the units with the given ids (repeated ids count once), or fails with 404 if any is missing.
+     * Loads the units with the given ids (repeated ids count once), or fails with 400 for a null id
+     * and 404 if any unit is missing.
      */
     private List<CurricularUnit> findUnitsOrThrow(List<Long> unitIds) {
+        if (unitIds.stream().anyMatch(Objects::isNull)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A lista de UCs contém um id inválido");
+        }
         Set<Long> wantedUnitIds = new HashSet<>(unitIds);
         List<CurricularUnit> wantedUnits = curricularUnitRepository.findAllById(wantedUnitIds);
         if (wantedUnits.size() != wantedUnitIds.size()) {

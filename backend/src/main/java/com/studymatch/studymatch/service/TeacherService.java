@@ -50,12 +50,21 @@ public class TeacherService {
     }
 
     /**
-     * Saves a new teacher, refusing it if the e-mail is already in use.
+     * Saves a new teacher, refusing it if the e-mail is already in use, and, when {@code unitIds}
+     * is given, associates the units they teach in the same transaction.
+     * Everything is validated before saving, so on error no teacher is created.
      */
     @Transactional
     public TeacherResponse createTeacher(TeacherRequest newTeacher) {
+        String email = checkedEmail(newTeacher, null);
+        List<CurricularUnit> wantedUnits = newTeacher.unitIds() == null
+                ? List.of()
+                : findUnitsOrThrow(newTeacher.unitIds());
+
         Teacher teacher = new Teacher();
-        copyFields(newTeacher, teacher, null);
+        teacher.setNameTeacher(newTeacher.nameTeacher().trim());
+        teacher.setEmailTeacher(email);
+        replaceUnits(teacher, wantedUnits);
         return TeacherResponse.from(teacherRepository.save(teacher));
     }
 
@@ -139,16 +148,6 @@ public class TeacherService {
         wantedUnits.stream()
                 .filter(unit -> !currentUnitIds.contains(unit.getIdUnit()))
                 .forEach(teacher.getCurricularUnits()::add);
-    }
-
-    /**
-     * Copies the editable fields from `source` to `target` after checking that the e-mail
-     * is not used by another teacher (`ownId` is the id of the teacher being edited, or null).
-     */
-    private void copyFields(TeacherRequest source, Teacher target, Long ownId) {
-        String email = checkedEmail(source, ownId);
-        target.setNameTeacher(source.nameTeacher().trim());
-        target.setEmailTeacher(email);
     }
 
     /**

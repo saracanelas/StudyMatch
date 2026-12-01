@@ -48,10 +48,11 @@ const teacherFromApi = (teacher) => ({
     unitIds: (teacher.curricularUnits ?? []).map((unit) => unit.idUnit),
 });
 
-/** Teacher as expected by the backend, from the form data of TeacherFormPage. */
+/** Teacher as expected by the backend, from the form data of TeacherFormPage; `unitIds` is sent only when given. */
 const teacherToApi = (teacher) => ({
     nameTeacher: teacher.name,
     emailTeacher: teacher.email,
+    ...(teacher.unitIds ? { unitIds: teacher.unitIds } : {}),
 });
 
 /** Enrollment of a student in a unit: { id, studentId, unitId, grade, student }. */
@@ -96,11 +97,18 @@ export async function getCourseById(id) {
     return courseFromApi(await sendRequest(`/courses/${id}`));
 }
 
-/** Creates a course from { name, code } and returns it. */
+/**
+ * Creates a course from { name, code } (with its units, when `unitIds` is given) in a single request,
+ * so the course is never created without the chosen units. Returns the created course.
+ */
 export async function createCourse(course) {
     const createdCourse = await sendRequest("/courses", {
         method: "POST",
-        body: JSON.stringify({ codeCourse: course.code, nameCourse: course.name }),
+        body: JSON.stringify({
+            codeCourse: course.code,
+            nameCourse: course.name,
+            ...(course.unitIds ? { unitIds: course.unitIds } : {}),
+        }),
     });
     return courseFromApi(createdCourse);
 }
@@ -195,7 +203,10 @@ export async function getTeacherById(id) {
     return teacherFromApi(await sendRequest(`/teachers/${id}`));
 }
 
-/** Creates a teacher from the form data and returns it. */
+/**
+ * Creates a teacher from the form data (with the units they teach, when `unitIds` is given) in a single request,
+ * so the teacher is never created without the chosen units. Returns the created teacher.
+ */
 export async function createTeacher(teacher) {
     const createdTeacher = await sendRequest("/teachers", {
         method: "POST",
@@ -211,10 +222,7 @@ export async function createTeacher(teacher) {
 export async function updateTeacher(id, teacher) {
     const updatedTeacher = await sendRequest(`/teachers/${id}`, {
         method: "PUT",
-        body: JSON.stringify({
-            ...teacherToApi(teacher),
-            ...(teacher.unitIds ? { unitIds: teacher.unitIds } : {}),
-        }),
+        body: JSON.stringify(teacherToApi(teacher)),
     });
     return teacherFromApi(updatedTeacher);
 }

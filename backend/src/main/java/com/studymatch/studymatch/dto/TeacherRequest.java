@@ -7,9 +7,12 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
- * Data the client sends to create or update a teacher. It has no id, so the client cannot control it.
- * {@code unitIds} is optional: when it is sent on an update, the curricular units taught by the teacher are
- * replaced in the same transaction as the name and e-mail; when it is null, the units are left as they are.
+ * Data the client sends to create (POST) or update (PUT) a teacher. It has no id, so the client cannot control it.
+ * {@code unitIds} is optional and is saved in the same transaction as the name and e-mail:
+ * <ul>
+ *     <li>on create, the teacher starts teaching these units (none when it is null);</li>
+ *     <li>on update, the units taught are replaced by these ones (left as they are when it is null).</li>
+ * </ul>
  */
 public record TeacherRequest(
         @NotBlank @Size(max = 100) String nameTeacher,
@@ -18,7 +21,7 @@ public record TeacherRequest(
 ) {
 
     /**
-     * Creates a request with only the name and e-mail, leaving the curricular units unchanged.
+     * Creates a request with only the name and e-mail, without curricular units.
      */
     public TeacherRequest(String nameTeacher, String emailTeacher) {
         this(nameTeacher, emailTeacher, null);
