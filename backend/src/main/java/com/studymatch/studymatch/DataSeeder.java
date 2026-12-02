@@ -23,6 +23,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
@@ -50,7 +51,7 @@ import java.util.Set;
  *     <li>extreme grades: student 1 has only 20, student 2 only 0 and student 3 alternates 0 and 20;</li>
  *     <li>students without role preferences: every student whose index is a multiple of 5;</li>
  *     <li>a role wanted by far more students than there are places: "Líder" in ES;</li>
- *     <li>units whose number of students is not divisible by the group size: ES, BD and GP.</li>
+ *     <li>units whose number of students is not divisible by the group size: ES, BD, GP and LOG.</li>
  * </ul>
  */
 @Component
@@ -84,15 +85,16 @@ public class DataSeeder implements ApplicationRunner {
             new UnitSeed("IA", "Inteligência Artificial", 8, 4,
                     List.of("Líder", "Investigador", "Programador", "Analista de Dados")),
             new UnitSeed("MD", "Matemática Discreta", 7, 3, List.of("Líder", "Redator", "Revisor")),
-            new UnitSeed("GP", "Gestão de Projetos", 4, 3, List.of("Gestor", "Analista", "Comunicador")));
+            new UnitSeed("GP", "Gestão de Projetos", 4, 3, List.of("Gestor", "Analista", "Comunicador")),
+            new UnitSeed("LOG", "Logística", 6, 4, List.of("Líder", "Planeador", "Analista", "Redator")));
 
     private static final List<CourseSeed> COURSES = List.of(
             new CourseSeed("LEI", "Engenharia Informática", List.of("ES", "BD", "PW", "IA", "MD")),
-            new CourseSeed("IG", "Informática de Gestão", List.of("BD", "PW", "GP")));
+            new CourseSeed("EGI", "Engenharia e Gestão Industrial", List.of("LOG", "GP", "BD")));
 
     private static final List<TeacherSeed> TEACHERS = List.of(
             new TeacherSeed("Ana Ribeiro", "ana.ribeiro@studymatch.pt", List.of("ES", "GP")),
-            new TeacherSeed("Bruno Costa", "bruno.costa@studymatch.pt", List.of("BD")),
+            new TeacherSeed("Bruno Costa", "bruno.costa@studymatch.pt", List.of("BD", "LOG")),
             new TeacherSeed("Carla Mendes", "carla.mendes@studymatch.pt", List.of("PW", "ES")),
             new TeacherSeed("Diogo Faria", "diogo.faria@studymatch.pt", List.of("IA", "MD")));
 
@@ -144,13 +146,16 @@ public class DataSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         try {
             if (seed()) {
-                log.info("Seed de desenvolvimento: dados de teste inseridos ({} estudantes)", STUDENT_COUNT);
+                log.info("Seed de desenvolvimento: foram inseridos os dados de teste ({} estudantes)", STUDENT_COUNT);
             } else {
-                log.info("Seed de desenvolvimento: os dados de teste já existem, nada foi inserido");
+                log.info("Seed de desenvolvimento: os dados de teste já lá estavam, não foi inserido nada");
             }
-        } catch (DataAccessException | TransactionException e) {
+        } catch (DataIntegrityViolationException e) {
             log.warn("Seed de desenvolvimento não aplicado: a base de dados já tem dados com os mesmos códigos "
                     + "ou emails. Para o aplicar, apague a base de dados 'studymatch' e reinicie. Causa: {}",
+                    e.getMostSpecificCause().getMessage());
+        } catch (DataAccessException | TransactionException e) {
+            log.warn("Seed de desenvolvimento não aplicado: erro na base de dados. Causa: {}",
                     e.getMostSpecificCause().getMessage());
         }
     }
@@ -269,12 +274,12 @@ public class DataSeeder implements ApplicationRunner {
         return FIRST_NAMES.get((index - 1) % FIRST_NAMES.size()) + " " + LAST_NAMES.get((index - 1) % LAST_NAMES.size());
     }
 
-    /** Students 1-24 attend LEI, students 25-34 attend IG. */
+    /** Students 1-24 attend LEI, students 25-34 attend EGI. */
     private static String courseCodeOf(int index) {
-        return index <= 24 ? "LEI" : "IG";
+        return index <= 24 ? "LEI" : "EGI";
     }
 
-    /** The units of the student's course; IG students 25-31 also take ES, so ES has 31 students. */
+    /** The units of the student's course; EGI students 25-31 also take ES, so ES has 31 students. */
     private static List<String> unitCodesOf(int index) {
         List<String> codes = new ArrayList<>(COURSES.stream()
                 .filter(course -> course.code().equals(courseCodeOf(index)))
