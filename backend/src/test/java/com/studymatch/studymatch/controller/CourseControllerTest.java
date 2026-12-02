@@ -126,6 +126,30 @@ class CourseControllerTest {
     }
 
     @Test
+    @DisplayName("POST /api/courses passes code, name and unitIds to the service in a single request")
+    void createCourseWithUnitIds() throws Exception {
+        when(courseService.createCourse(any(CourseRequest.class))).thenReturn(response(1L, "LEI", "Computer Engineering"));
+
+        mockMvc.perform(post("/api/courses").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"codeCourse\":\"LEI\",\"nameCourse\":\"Computer Engineering\",\"unitIds\":[1,2]}"))
+                .andExpect(status().isCreated());
+
+        verify(courseService).createCourse(new CourseRequest("LEI", "Computer Engineering", List.of(1L, 2L)));
+    }
+
+    @Test
+    @DisplayName("POST /api/courses returns 400 with { error } when unitIds has an invalid id")
+    void createCourseInvalidUnitId() throws Exception {
+        when(courseService.createCourse(any(CourseRequest.class)))
+                .thenThrow(error(HttpStatus.BAD_REQUEST, "A lista de UCs contém um id inválido"));
+
+        mockMvc.perform(post("/api/courses").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"codeCourse\":\"LEI\",\"nameCourse\":\"Computer Engineering\",\"unitIds\":[1,null]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("A lista de UCs contém um id inválido"));
+    }
+
+    @Test
     @DisplayName("POST /api/courses returns 409 with { error } when the code is taken")
     void createCourseConflict() throws Exception {
         when(courseService.createCourse(any(CourseRequest.class))).thenThrow(error(HttpStatus.CONFLICT, "Code already used"));
@@ -208,6 +232,41 @@ class CourseControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.codeCourse").value("NEW"))
                 .andExpect(jsonPath("$.nameCourse").value("New name"));
+    }
+
+    @Test
+    @DisplayName("PUT /api/courses/{id} passes code, name and unitIds to the service in a single request")
+    void updateCourseWithUnitIds() throws Exception {
+        when(courseService.updateCourse(eq(1L), any(CourseRequest.class))).thenReturn(response(1L, "NEW", "New name"));
+
+        mockMvc.perform(put("/api/courses/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"codeCourse\":\"NEW\",\"nameCourse\":\"New name\",\"unitIds\":[1,2]}"))
+                .andExpect(status().isOk());
+
+        verify(courseService).updateCourse(1L, new CourseRequest("NEW", "New name", List.of(1L, 2L)));
+    }
+
+    @Test
+    @DisplayName("PUT /api/courses/{id} without unitIds sends null so the units are kept")
+    void updateCourseWithoutUnitIds() throws Exception {
+        when(courseService.updateCourse(eq(1L), any(CourseRequest.class))).thenReturn(response(1L, "NEW", "New name"));
+
+        mockMvc.perform(put("/api/courses/1").contentType(MediaType.APPLICATION_JSON).content(body("NEW", "New name")))
+                .andExpect(status().isOk());
+
+        verify(courseService).updateCourse(1L, new CourseRequest("NEW", "New name", null));
+    }
+
+    @Test
+    @DisplayName("PUT /api/courses/{id} returns 404 when a unit in unitIds does not exist")
+    void updateCourseUnknownUnit() throws Exception {
+        when(courseService.updateCourse(eq(1L), any(CourseRequest.class)))
+                .thenThrow(error(HttpStatus.NOT_FOUND, "Uma ou mais UCs indicadas não existem"));
+
+        mockMvc.perform(put("/api/courses/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"codeCourse\":\"NEW\",\"nameCourse\":\"New name\",\"unitIds\":[99]}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Uma ou mais UCs indicadas não existem"));
     }
 
     @Test

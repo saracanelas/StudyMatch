@@ -128,6 +128,148 @@ class TeacherServiceTest {
                 () -> service.updateTeacher(99L, request("Rui", "rui@x.pt"))).getStatusCode());
     }
 
+    @Test
+    @DisplayName("createTeacher with unitIds saves the teacher already teaching those units")
+    void createTeacherWithUnitIds() {
+        CurricularUnit u1 = unit(1L, "U1");
+        CurricularUnit u2 = unit(2L, "U2");
+        when(unitRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(u1, u2));
+
+        TeacherResponse result = service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L, 2L)));
+
+        assertEquals(List.of(1L, 2L), unitIdsOf(result));
+        verify(teacherRepository).save(argThat(t -> t.getCurricularUnits().equals(List.of(u1, u2))));
+    }
+
+    @Test
+    @DisplayName("createTeacher with an unknown unit throws 404 and does not save the teacher")
+    void createTeacherUnknownUnitSavesNothing() {
+        when(unitRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(unit(1L, "U1"))); // 2 was not found
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L, 2L))));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(teacherRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("createTeacher with a null unit id throws 400 and does not save the teacher")
+    void createTeacherNullUnitIdSavesNothing() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", Arrays.asList(1L, null))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(teacherRepository, never()).save(any());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("createTeacher with a taken e-mail throws 409 before looking up the units")
+    void createTeacherConflictDoesNotLookUpUnits() {
+        when(teacherRepository.findByEmailTeacher("rui@x.pt")).thenReturn(teacher(5L, "Other", "rui@x.pt"));
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L))));
+
+        verify(teacherRepository, never()).save(any());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("updateTeacher without unitIds leaves the units untouched")
+    void updateTeacherWithoutUnitIdsKeepsUnits() {
+        Teacher stored = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        stored.getCurricularUnits().add(u1);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(stored));
+
+        service.updateTeacher(1L, new TeacherRequest("Rui Silva", "rui@x.pt", null));
+
+        assertEquals(List.of(u1), stored.getCurricularUnits());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("updateTeacher with unitIds changes name, e-mail and units in a single call")
+    void updateTeacherWithUnitIdsReplacesUnits() {
+        Teacher stored = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        CurricularUnit u2 = unit(2L, "U2");
+        stored.getCurricularUnits().add(u1);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(stored));
+        when(unitRepository.findAllById(Set.of(2L))).thenReturn(List.of(u2));
+
+        TeacherResponse result = service.updateTeacher(1L, new TeacherRequest("Rui Silva", "RUI.S@x.pt", List.of(2L)));
+
+        assertEquals("Rui Silva", result.nameTeacher());
+        assertEquals("rui.s@x.pt", result.emailTeacher());
+        assertEquals(List.of(u2), stored.getCurricularUnits());
+        assertEquals(List.of(2L), unitIdsOf(result));
+    }
+
+    @Test
+    @DisplayName("updateTeacher with an empty unitIds list removes every unit")
+    void updateTeacherWithEmptyUnitIdsRemovesAll() {
+        Teacher stored = teacher(1L, "Rui", "rui@x.pt");
+        stored.getCurricularUnits().add(unit(1L, "U1"));
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(stored));
+
+        TeacherResponse result = service.updateTeacher(1L, new TeacherRequest("Rui", "rui@x.pt", List.of()));
+
+        assertTrue(stored.getCurricularUnits().isEmpty());
+        assertTrue(result.curricularUnits().isEmpty());
+    }
+
+    @Test
+    @DisplayName("updateTeacher with an unknown unit throws 404 and leaves name, e-mail and units unchanged")
+    void updateTeacherUnknownUnitChangesNothing() {
+        Teacher stored = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        stored.getCurricularUnits().add(u1);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(stored));
+        when(unitRepository.findAllById(Set.of(2L, 3L))).thenReturn(List.of(unit(2L, "U2"))); // 3 was not found
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.updateTeacher(1L, new TeacherRequest("Rui Silva", "novo@x.pt", List.of(2L, 3L))));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals("Rui", stored.getNameTeacher());
+        assertEquals("rui@x.pt", stored.getEmailTeacher());
+        assertEquals(List.of(u1), stored.getCurricularUnits());
+    }
+
+    @Test
+    @DisplayName("updateTeacher with a null unit id throws 400 and leaves the teacher unchanged")
+    void updateTeacherNullUnitIdChangesNothing() {
+        Teacher stored = teacher(1L, "Rui", "rui@x.pt");
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(stored));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.updateTeacher(1L, new TeacherRequest("Rui Silva", "rui@x.pt", Arrays.asList(1L, null))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("Rui", stored.getNameTeacher());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("updateTeacher with an e-mail taken by another teacher throws 409 and does not touch the units")
+    void updateTeacherConflictDoesNotTouchUnits() {
+        Teacher stored = teacher(1L, "Rui", "rui@x.pt");
+        CurricularUnit u1 = unit(1L, "U1");
+        stored.getCurricularUnits().add(u1);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(stored));
+        when(teacherRepository.findByEmailTeacher("rita@x.pt")).thenReturn(teacher(2L, "Rita", "rita@x.pt"));
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.updateTeacher(1L, new TeacherRequest("Rui", "rita@x.pt", List.of())));
+
+        assertEquals("Rui", stored.getNameTeacher());
+        assertEquals(List.of(u1), stored.getCurricularUnits());
+        verifyNoInteractions(unitRepository);
+    }
+
     // ---- getTeacherUnits ----
 
     @Test

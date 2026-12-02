@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createTeacher, setTeacherUnits, updateTeacher } from "../api";
+import { createTeacher, updateTeacher } from "../api";
 import AssociationPicker from "../components/AssociationPicker";
 import { Button, ErrorBanner, Field, FormPage, SectionTitle } from "../components/ui";
 import { CheckIcon, PlusIcon } from "../components/Icons";
@@ -14,8 +14,6 @@ export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
         email: teacher?.email ?? "",
     });
     const [unitIds, setUnitIds] = useState(teacher?.unitIds ?? []);
-    // Id of the teacher being saved: known from the start when editing, and after the first save when creating
-    const [savedId, setSavedId] = useState(teacher?.id ?? null);
     const [errorMessage, setErrorMessage] = useState("");
     const [isSaving, setIsSaving] = useState(false);
 
@@ -27,22 +25,11 @@ export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
         setIsSaving(true);
         setErrorMessage("");
         try {
-            const data = { name: form.name.trim(), email: form.email.trim() };
-            let teacherId = savedId;
-            if (teacherId === null) {
-                teacherId = (await createTeacher(data)).id;
-                // Remembered so that, if saving the UCs fails, trying again updates this teacher instead of creating a duplicate
-                setSavedId(teacherId);
-                if (unitIds.length > 0) {
-                    try {
-                        await setTeacherUnits(teacherId, unitIds);
-                    } catch (error) {
-                        throw new Error(`Docente criado, mas não foi possível guardar as UCs: ${error.message}`, { cause: error });
-                    }
-                }
-            } else {
-                await updateTeacher(teacherId, { ...data, unitIds });
-            }
+            const data = { name: form.name.trim(), email: form.email.trim(), unitIds };
+            // One request each way: the teacher and their UCs are saved together or not at all
+            const teacherId = isEditing
+                ? (await updateTeacher(teacher.id, data)).id
+                : (await createTeacher(data)).id;
             await onSaved({ id: teacherId }, isEditing);
         } catch (error) {
             setErrorMessage(error.message);

@@ -15,6 +15,7 @@ import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -115,6 +116,45 @@ class CourseServiceTest {
         verify(courseRepository, never()).save(any());
     }
 
+    @Test
+    @DisplayName("createCourse with unitIds saves the course already associated with its units")
+    void createCourseWithUnitIds() {
+        CurricularUnit u1 = unit(1L, "U1");
+        CurricularUnit u2 = unit(2L, "U2");
+        when(unitRepository.findAllById(any())).thenReturn(List.of(u1, u2));
+        when(courseRepository.save(any(Course.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CourseResponse result = service.createCourse(new CourseRequest("LEI", "Name", List.of(1L, 2L)));
+
+        assertEquals(List.of(CurricularUnitResponse.from(u1), CurricularUnitResponse.from(u2)), result.curricularUnits());
+        ArgumentCaptor<Course> captor = ArgumentCaptor.forClass(Course.class);
+        verify(courseRepository).save(captor.capture());
+        assertTrue(u1.getCourses().contains(captor.getValue()));
+    }
+
+    @Test
+    @DisplayName("createCourse with an unknown unit throws 404 and does not save the course")
+    void createCourseUnknownUnitSavesNothing() {
+        when(unitRepository.findAllById(any())).thenReturn(List.of(unit(1L, "U1"))); // 2 was not found
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createCourse(new CourseRequest("LEI", "Name", List.of(1L, 2L))));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(courseRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("createCourse with a null unit id throws 400 and does not save the course")
+    void createCourseNullUnitIdSavesNothing() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createCourse(new CourseRequest("LEI", "Name", Arrays.asList(1L, null))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(courseRepository, never()).save(any());
+        verifyNoInteractions(unitRepository);
+    }
+
     // ---- updateCourse ----
 
     @Test
@@ -172,7 +212,114 @@ class CourseServiceTest {
         assertEquals("New name", target.getNameCourse());
     }
 
+    @Test
+    @DisplayName("updateCourse without unitIds leaves the curricular units untouched")
+    void updateCourseWithoutUnitIdsKeepsUnits() {
+        Course target = course(1L, "OLD", "Old name");
+        CurricularUnit u1 = unit(1L, "U1");
+        target.addCurricularUnit(u1);
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(target));
+
+        service.updateCourse(1L, new CourseRequest("NEW", "New name", null));
+
+        assertEquals(List.of(u1), target.getCurricularUnits());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("updateCourse with unitIds changes code, name and units in a single call")
+    void updateCourseWithUnitIdsReplacesUnits() {
+        Course target = course(1L, "OLD", "Old name");
+        CurricularUnit u1 = unit(1L, "U1");
+        CurricularUnit u2 = unit(2L, "U2");
+        target.addCurricularUnit(u1);
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(target));
+        when(unitRepository.findAllById(any())).thenReturn(List.of(u2));
+
+        CourseResponse result = service.updateCourse(1L, new CourseRequest("NEW", "New name", List.of(2L)));
+
+        assertEquals("NEW", result.codeCourse());
+        assertEquals("New name", result.nameCourse());
+        assertEquals(List.of(CurricularUnitResponse.from(u2)), result.curricularUnits());
+        assertFalse(u1.getCourses().contains(target));
+        assertTrue(u2.getCourses().contains(target));
+    }
+
+    @Test
+    @DisplayName("updateCourse with an empty unitIds list removes every unit")
+    void updateCourseWithEmptyUnitIdsRemovesAll() {
+        Course target = course(1L, "LEI", "Name");
+        target.addCurricularUnit(unit(1L, "U1"));
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(target));
+        when(unitRepository.findAllById(any())).thenReturn(List.of());
+
+        CourseResponse result = service.updateCourse(1L, new CourseRequest("LEI", "Name", List.of()));
+
+        assertTrue(result.curricularUnits().isEmpty());
+    }
+
+    @Test
+    @DisplayName("updateCourse with an unknown unit throws 404 and leaves code, name and units unchanged")
+    void updateCourseUnknownUnitChangesNothing() {
+        Course target = course(1L, "OLD", "Old name");
+        CurricularUnit u1 = unit(1L, "U1");
+        target.addCurricularUnit(u1);
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(target));
+        when(unitRepository.findAllById(any())).thenReturn(List.of(unit(2L, "U2"))); // 3 was not found
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.updateCourse(1L, new CourseRequest("NEW", "New name", List.of(2L, 3L))));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals("OLD", target.getCodeCourse());
+        assertEquals("Old name", target.getNameCourse());
+        assertEquals(List.of(u1), target.getCurricularUnits());
+    }
+
+    @Test
+    @DisplayName("updateCourse with a code taken by another course throws 409 and does not touch the units")
+    void updateCourseConflictDoesNotTouchUnits() {
+        Course target = course(1L, "OLD", "Old name");
+        CurricularUnit u1 = unit(1L, "U1");
+        target.addCurricularUnit(u1);
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(target));
+        when(courseRepository.findByCodeCourse("TAKEN")).thenReturn(course(2L, "TAKEN", "Other"));
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.updateCourse(1L, new CourseRequest("TAKEN", "New name", List.of())));
+
+        assertEquals(List.of(u1), target.getCurricularUnits());
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("updateCourse with a null unit id throws 400 and leaves the course unchanged")
+    void updateCourseNullUnitIdChangesNothing() {
+        Course target = course(1L, "OLD", "Old name");
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(target));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.updateCourse(1L, new CourseRequest("NEW", "New name", Arrays.asList(1L, null))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("OLD", target.getCodeCourse());
+        assertEquals("Old name", target.getNameCourse());
+        verifyNoInteractions(unitRepository);
+    }
+
     // ---- setCourseUnits ----
+
+    @Test
+    @DisplayName("setCourseUnits throws 400 when the list has a null id")
+    void setUnitsNullId() {
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(course(1L, "LEI", "A")));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.setCourseUnits(1L, Arrays.asList(1L, null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verifyNoInteractions(unitRepository);
+    }
 
     @Test
     @DisplayName("setCourseUnits throws 404 when the course does not exist")
