@@ -79,13 +79,20 @@ The frontend will normally be available at `http://localhost:5173`.
 
 ### Development Test Data (seed)
 
-To test the student profile and the group formation by hand, the backend can fill
-the database with test data when it starts with the Spring profile `dev`:
-2 courses, 6 curricular units, 4 teachers, 34 students with grades, a group
-configuration per unit and the students' role preferences. It includes edge cases:
-students without grades (cold start), grades of 0 and 20, students without role
-preferences, a role ("Líder" in ES) wanted by many more students than there are
-places, and units whose number of students is not divisible by the group size.
+To try the student profile and the group formation by hand, start the backend with
+the Spring profile `dev` and it fills the database with test data: 2 courses
+(Engenharia Informática and Engenharia e Gestão Industrial), 7 curricular units,
+4 teachers, 34 students with grades, a group configuration for each unit and the
+students' role preferences.
+
+The data includes the awkward cases on purpose:
+
+- students with no grades yet (cold start) and students with only 0s or only 20s;
+- students who never answered the quiz, so they have no role preferences;
+- a role ("Líder" in ES) that far more students want than there are places for;
+- units whose number of students does not divide evenly by the group size;
+- students taking a unit from another course: some Engenharia e Gestão Industrial
+  students also take ES, a unit of Engenharia Informática.
 
 On Windows:
 
@@ -104,12 +111,13 @@ cd backend
 In IntelliJ, set `dev` in the *Active profiles* field of the run configuration
 (or the environment variable `SPRING_PROFILES_ACTIVE=dev`).
 
-- The seed only runs with the `dev` profile: never in the tests or in production.
-- It is inserted only once: restarting the application does not duplicate the data.
-- If the database already has data with the same codes or e-mails, the seed is
-  skipped with a warning in the log. To apply it, drop the `studymatch` database
-  and start the backend again.
-- Seeded students have the numbers `2026001` to `2026034`.
+- The seed only runs with the `dev` profile, never in the tests or in production.
+- It runs only once: restarting the application does not duplicate the data.
+- If the database already has data with the same codes or e-mails, nothing is
+  inserted and the log shows a warning. To load the seed, drop the `studymatch`
+  database and start the backend again. Any other database error is also logged
+  as a warning, with its cause.
+- The seeded students are numbered `2026001` to `2026034`.
 
 ## Build and Test
 

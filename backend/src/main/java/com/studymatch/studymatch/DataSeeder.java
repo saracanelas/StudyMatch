@@ -23,6 +23,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
@@ -37,20 +38,22 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Fills an empty development database with test data: courses, curricular units, teachers,
- * 34 students with grades, a group configuration (quiz) per unit and the students' role preferences.
+ * Fills an empty development database with test data: two courses, their curricular units, teachers,
+ * 34 students with grades, a group configuration (quiz) for each unit and the students' role preferences.
  *
- * It only exists with the Spring profile {@code dev}, so it never runs in the tests or in production.
- * Everything is inserted in one transaction, and only when the marker student does not exist yet,
- * so restarting the application does not duplicate the data.
+ * The bean only exists with the Spring profile {@code dev}, so it never runs in the tests or in production.
+ * Everything goes in one transaction, and only if the first seeded student is not there yet, so restarting
+ * the application does not duplicate anything.
  *
- * Edge cases included on purpose, to test the profile and the group formation by hand:
+ * The data deliberately includes the awkward cases worth trying by hand on the profile and the group formation:
  * <ul>
- *     <li>students without grades (cold start): {@link #COLD_START_STUDENTS};</li>
- *     <li>extreme grades: student 1 has only 20, student 2 only 0 and student 3 alternates 0 and 20;</li>
- *     <li>students without role preferences: every student whose index is a multiple of 5;</li>
- *     <li>a role wanted by far more students than there are places: "Líder" in ES;</li>
- *     <li>units whose number of students is not divisible by the group size: ES, BD and GP.</li>
+ *     <li>students with no grades yet (cold start): {@link #COLD_START_STUDENTS};</li>
+ *     <li>extreme grades: student 1 has only 20s, student 2 only 0s and student 3 alternates between the two;</li>
+ *     <li>students who never answered the quiz: every {@link #NO_PREFERENCE_EVERY}th student;</li>
+ *     <li>a role far more students want than there are places for: {@link #CONTESTED_ROLE} in ES;</li>
+ *     <li>units whose number of students does not divide evenly by the group size: ES, BD, GP and LOG;</li>
+ *     <li>students taking a unit from another course: EGI students 25 to 31 also take ES, which belongs
+ *     to LEI (a student's units do not have to be those of their course).</li>
  * </ul>
  */
 @Component
@@ -59,18 +62,18 @@ public class DataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
 
-    /** Number of seeded students; their numbers go from 2026001 to 2026034. */
+    /** How many students are seeded; their numbers run from 2026001 to 2026034. */
     static final int STUDENT_COUNT = 34;
-    /** Number of the first seeded student: if it exists, the seed already ran and nothing is inserted again. */
+    /** Number of the first seeded student: if it is already in the database, the seed has run before. */
     static final String MARKER_STUDENT_NUMBER = studentNumber(1);
-    /** Students enrolled in their units without any grade (cold start). */
+    /** Students enrolled in their units but with no grade at all (cold start). */
     static final Set<Integer> COLD_START_STUDENTS = Set.of(22, 23, 34);
-    /** Every student whose index is a multiple of this has no role preferences. */
+    /** Students whose index is a multiple of this one never answered the quiz, so they have no preferences. */
     static final int NO_PREFERENCE_EVERY = 5;
-    /** Role that most ES students rank first, far more than the groups can take. */
+    /** The role most ES students put first, far more than the groups have room for. */
     static final String CONTESTED_ROLE = "Líder";
 
-    /** A curricular unit with its group configuration: size of each group and the role of each member. */
+    /** A curricular unit and its group configuration: how big each group is and the role of each member. */
     private record UnitSeed(String code, String name, int ects, int groupSize, List<String> roles) {}
 
     private record CourseSeed(String code, String name, List<String> unitCodes) {}
@@ -84,15 +87,16 @@ public class DataSeeder implements ApplicationRunner {
             new UnitSeed("IA", "Inteligência Artificial", 8, 4,
                     List.of("Líder", "Investigador", "Programador", "Analista de Dados")),
             new UnitSeed("MD", "Matemática Discreta", 7, 3, List.of("Líder", "Redator", "Revisor")),
-            new UnitSeed("GP", "Gestão de Projetos", 4, 3, List.of("Gestor", "Analista", "Comunicador")));
+            new UnitSeed("GP", "Gestão de Projetos", 4, 3, List.of("Gestor", "Analista", "Comunicador")),
+            new UnitSeed("LOG", "Logística", 6, 4, List.of("Líder", "Planeador", "Analista", "Redator")));
 
     private static final List<CourseSeed> COURSES = List.of(
             new CourseSeed("LEI", "Engenharia Informática", List.of("ES", "BD", "PW", "IA", "MD")),
-            new CourseSeed("IG", "Informática de Gestão", List.of("BD", "PW", "GP")));
+            new CourseSeed("EGI", "Engenharia e Gestão Industrial", List.of("LOG", "GP", "BD")));
 
     private static final List<TeacherSeed> TEACHERS = List.of(
             new TeacherSeed("Ana Ribeiro", "ana.ribeiro@studymatch.pt", List.of("ES", "GP")),
-            new TeacherSeed("Bruno Costa", "bruno.costa@studymatch.pt", List.of("BD")),
+            new TeacherSeed("Bruno Costa", "bruno.costa@studymatch.pt", List.of("BD", "LOG")),
             new TeacherSeed("Carla Mendes", "carla.mendes@studymatch.pt", List.of("PW", "ES")),
             new TeacherSeed("Diogo Faria", "diogo.faria@studymatch.pt", List.of("IA", "MD")));
 
@@ -114,7 +118,7 @@ public class DataSeeder implements ApplicationRunner {
     private final TransactionTemplate transactionTemplate;
 
     /**
-     * Receives the repositories the data is saved with and the transaction manager that keeps the seed atomic.
+     * Takes the repositories the data is saved through and the transaction manager that keeps the seed all-or-nothing.
      */
     public DataSeeder(CourseRepository courseRepository,
                       CurricularUnitRepository curricularUnitRepository,
@@ -137,27 +141,31 @@ public class DataSeeder implements ApplicationRunner {
     }
 
     /**
-     * Runs the seed when the application starts. If the database already has data with the same codes
-     * or e-mails, nothing is inserted and a warning is logged, so the application still starts.
+     * Seeds the database when the application starts. If the seed fails, nothing is inserted and only a
+     * warning is logged, so the application still starts; the warning tells a clash with existing data
+     * (same codes or e-mails) apart from any other database error.
      */
     @Override
     public void run(ApplicationArguments args) {
         try {
             if (seed()) {
-                log.info("Seed de desenvolvimento: dados de teste inseridos ({} estudantes)", STUDENT_COUNT);
+                log.info("Seed de desenvolvimento: foram inseridos os dados de teste ({} estudantes)", STUDENT_COUNT);
             } else {
-                log.info("Seed de desenvolvimento: os dados de teste já existem, nada foi inserido");
+                log.info("Seed de desenvolvimento: os dados de teste já lá estavam, não foi inserido nada");
             }
-        } catch (DataAccessException | TransactionException e) {
+        } catch (DataIntegrityViolationException e) {
             log.warn("Seed de desenvolvimento não aplicado: a base de dados já tem dados com os mesmos códigos "
                     + "ou emails. Para o aplicar, apague a base de dados 'studymatch' e reinicie. Causa: {}",
+                    e.getMostSpecificCause().getMessage());
+        } catch (DataAccessException | TransactionException e) {
+            log.warn("Seed de desenvolvimento não aplicado: erro na base de dados. Causa: {}",
                     e.getMostSpecificCause().getMessage());
         }
     }
 
     /**
-     * Inserts all the test data in one transaction. Returns false, without changing anything,
-     * when the data was already seeded.
+     * Inserts all the test data in one transaction. Returns false, and changes nothing, if the data
+     * is already there.
      */
     public boolean seed() {
         return Boolean.TRUE.equals(transactionTemplate.execute(status -> {
@@ -176,7 +184,7 @@ public class DataSeeder implements ApplicationRunner {
 
         Map<String, List<Integer>> studentsByUnit = new LinkedHashMap<>();
         UNITS.forEach(unit -> studentsByUnit.put(unit.code(), new ArrayList<>()));
-        Random random = new Random(56); // fixed seed: the same grades every time
+        Random random = new Random(56); // fixed seed, so every run gives the same grades
         for (int index = 1; index <= STUDENT_COUNT; index++) {
             saveStudent(index, courses, units, studentsByUnit, random);
         }
@@ -217,8 +225,8 @@ public class DataSeeder implements ApplicationRunner {
     }
 
     /**
-     * Saves one student, enrolls them in the units of their course (in both enrollment tables),
-     * gives them grades and stores the grade average calculated from those grades.
+     * Saves one student, enrolls them in their units (in both enrollment tables), gives them their grades
+     * and stores the average worked out from those grades.
      */
     private void saveStudent(int index, Map<String, Course> courses, Map<String, CurricularUnit> units,
                              Map<String, List<Integer>> studentsByUnit, Random random) {
@@ -243,8 +251,8 @@ public class DataSeeder implements ApplicationRunner {
     }
 
     /**
-     * Saves the role ranking of the students of a unit, leaving out every {@link #NO_PREFERENCE_EVERY}th student.
-     * In ES, three in four students put {@link #CONTESTED_ROLE} first.
+     * Saves how each student of the unit ranks its roles, skipping every {@link #NO_PREFERENCE_EVERY}th student.
+     * In ES, three out of four students put {@link #CONTESTED_ROLE} first.
      */
     private void savePreferences(UnitSeed unitSeed, GroupConfiguration configuration, List<Integer> studentIndexes) {
         List<String> roles = unitSeed.roles().stream().distinct().toList();
@@ -269,12 +277,15 @@ public class DataSeeder implements ApplicationRunner {
         return FIRST_NAMES.get((index - 1) % FIRST_NAMES.size()) + " " + LAST_NAMES.get((index - 1) % LAST_NAMES.size());
     }
 
-    /** Students 1-24 attend LEI, students 25-34 attend IG. */
+    /** Students 1 to 24 are in LEI and students 25 to 34 in EGI. */
     private static String courseCodeOf(int index) {
-        return index <= 24 ? "LEI" : "IG";
+        return index <= 24 ? "LEI" : "EGI";
     }
 
-    /** The units of the student's course; IG students 25-31 also take ES, so ES has 31 students. */
+    /**
+     * The units of the student's course. EGI students 25 to 31 also take ES, a LEI unit, which leaves ES
+     * with 31 students.
+     */
     private static List<String> unitCodesOf(int index) {
         List<String> codes = new ArrayList<>(COURSES.stream()
                 .filter(course -> course.code().equals(courseCodeOf(index)))
@@ -286,8 +297,9 @@ public class DataSeeder implements ApplicationRunner {
     }
 
     /**
-     * Grade of the student in their n-th unit: null for cold-start students, 20 / 0 / alternating for the
-     * extreme students, and otherwise a grade from 6 to 19, with about one in ten units still without a grade.
+     * The student's grade in their n-th unit: none for the cold-start students, 20, 0 or alternating for the
+     * three extreme students, and anything from 6 to 19 for everyone else, with roughly one unit in ten still
+     * ungraded.
      */
     private static Double gradeOf(int index, int position, Random random) {
         if (COLD_START_STUDENTS.contains(index)) {

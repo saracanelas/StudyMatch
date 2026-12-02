@@ -1,5 +1,6 @@
 package com.studymatch.studymatch;
 
+import com.studymatch.studymatch.model.Course;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.model.Student;
@@ -66,12 +67,13 @@ class DataSeederTest {
         assertTrue(seeder.seed());
 
         assertEquals(2, courseRepository.count());
-        assertEquals(6, unitRepository.count());
+        assertEquals(7, unitRepository.count());
         assertEquals(4, teacherRepository.count());
         assertEquals(DataSeeder.STUDENT_COUNT, studentRepository.count());
         assertTrue(studentRepository.count() >= 30);
-        assertEquals(6, configurationRepository.count());
+        assertEquals(7, configurationRepository.count());
         assertEquals(5, courseRepository.findByCodeCourse("LEI").getCurricularUnits().size());
+        assertEquals(3, courseRepository.findByCodeCourse("EGI").getCurricularUnits().size());
         assertTrue(teacherRepository.findAll().stream().allMatch(t -> !t.getCurricularUnits().isEmpty()));
         assertTrue(studentRepository.findAll().stream().allMatch(s -> s.getCourse() != null));
     }
@@ -159,6 +161,21 @@ class DataSeederTest {
             assertEquals(configuration.getNumberOfStudents(), configuration.getRoles().size());
             assertTrue(unitEnrollmentRepository.countByCurricularUnitIdUnit(configuration.getIdUnit())
                     >= configuration.getNumberOfStudents());
+        }
+    }
+
+    @Test
+    @DisplayName("EGI students 25 to 31 also take ES, a unit outside their course")
+    void studentsTakeUnitFromAnotherCourse() {
+        seeder.seed();
+        Course egi = courseRepository.findByCodeCourse("EGI");
+        assertTrue(egi.getCurricularUnits().stream().noneMatch(u -> u.getCodeUnit().equals("ES")));
+
+        for (int index = 25; index <= DataSeeder.STUDENT_COUNT; index++) {
+            Student student = studentRepository.findByNumberStudent(DataSeeder.studentNumber(index));
+            assertEquals("EGI", student.getCourse().getCodeCourse());
+            assertEquals(index <= 31, unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumber(
+                    unitId("ES"), student.getNumberStudent()), "ES enrollment of " + student.getNumberStudent());
         }
     }
 
