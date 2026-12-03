@@ -206,3 +206,28 @@ left out.
 - Placing the students left over is greedy (one at a time), so it is not always the best possible
   combination when several are left over.
 - A student left over has no role in their group.
+
+## Saving the groups (issue #55)
+
+`GET /role-distribution` calculates the groups on every request, so they change whenever the
+preferences, grades or enrollments change. When the teacher is happy with them, they save them as the
+final result:
+
+| Endpoint | Who | What it does |
+|---|---|---|
+| `POST /api/units/{idUnit}/groups` | teacher | runs the distribution with the current data and saves its groups (201); 409 if they were already saved |
+| `GET /api/units/{idUnit}/groups` | teacher, administrator | the saved groups with the members, their roles and averages; `groups` is empty while nothing is saved |
+| `DELETE /api/units/{idUnit}/groups` | administrator | deletes the saved groups (204), so they can be formed again |
+| `GET /api/units/{idUnit}/groups/students/{studentNumber}` | student | the student's group number and colleagues (number and name only); 404 while the groups are not formed, 403 if the student is not in the unit |
+
+They are stored in `unit_groups` (one row per group, with the group average when it was saved) and
+`student_groups` (one row per member, with the role, the preference rank and the student's average when
+it was saved). A student left over has `role` and `preferenceRank` null; the teacher's page shows
+"sem role".
+
+The student endpoint uses its own DTO (`StudentGroupResponse`) that has no `role`, `preferenceRank` or
+average fields, so a role can never reach a student by mistake.
+
+Deleting the group configuration also deletes the saved groups, since they were formed with the old
+roles. Students enrolled after the groups were saved are in no group (404 for them) until the
+administrator deletes the groups and the teacher saves them again.
