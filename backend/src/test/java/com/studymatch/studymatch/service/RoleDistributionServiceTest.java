@@ -114,8 +114,8 @@ class RoleDistributionServiceTest {
 
         RoleDistributionResponse response = service.getDistribution(1L);
 
-        // All 3 students are in a group (3 students in groups of 2 gives 2 groups)
-        assertEquals(2, response.numberOfGroups());
+        // All 3 students are in a group (3 students in groups of 2 gives 1 group of 2 plus 1 student left over)
+        assertEquals(1, response.numberOfGroups());
         List<RoleDistributionResponse.Member> members = response.groups().stream()
                 .flatMap(group -> group.members().stream()).toList();
         assertEquals(3, members.size());

@@ -5,13 +5,17 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
- * Algorithm that forms the groups of a unit in two steps:
+ * Algorithm that forms the groups of a unit in three steps:
  * <ol>
  *   <li>gives every student exactly one role, following their preferences ({@link #assignRoles});</li>
  *   <li>distributes the students of each role over the groups in a serpentine by grade average,
- *       so the groups end up with similar averages ({@link #dealIntoGroups}).</li>
+ *       so the groups end up with similar averages ({@link #dealIntoGroups});</li>
+ *   <li>when the students do not divide evenly by the group size, places the students left over, without a
+ *       role, one per group, where they keep the group closest to the overall average ({@link #placeLeftovers}).</li>
  * </ol>
  * It only works on the data it receives (no database), which makes it easy to test.
  * The result is deterministic: the same input always gives the same distribution.
@@ -48,10 +52,11 @@ public final class RoleDistributionAlgorithm {
      * A student together with the role the algorithm gave them.
      *
      * @param candidate      the student
-     * @param role           the role given to the student
+     * @param role           the role given to the student; null for a student left over (issue #24), who
+     *                       only joins a group to balance the averages
      * @param preferenceRank where that role was in the student's ranking, 1,2,3, etc,
      *                       or null if the role was not chosen from the ranking (the student did not submit
-     *                       preferences and got the role with most room left)
+     *                       preferences and got the role with most room left) or the student was left over
      */
     public record Assignment(Candidate candidate, String role, Integer preferenceRank) {}
 
@@ -59,7 +64,8 @@ public final class RoleDistributionAlgorithm {
      * What the algorithm returns.
      *
      * @param numberOfGroups how many groups were formed
-     * @param studentsByRole the students of each role, best average first; the roles keep the teacher's order
+     * @param studentsByRole the students of each role, best average first; the roles keep the teacher's order.
+     *                       The students left over (issue #24) have no role, so they are not here
      * @param groups         the members of each group; position 0 is group 1
      */
     public record Result(int numberOfGroups, Map<String, List<Assignment>> studentsByRole,
@@ -81,9 +87,19 @@ public final class RoleDistributionAlgorithm {
     static final Comparator<Assignment> BY_AVERAGE = Comparator.comparing(Assignment::candidate, CANDIDATES_BY_AVERAGE);
 
     /**
-     * Number of groups for the given number of students. It is rounded up, so no group is bigger than
-     * the size set by the teacher (10 students in groups of 4 gives 3 groups: 4, 3 and 3).
-     * Provisional: in issue #24 I will change how uneven numbers of students are handled.
+     * Order used to choose the students left over when the students do not divide evenly by the group size:
+     * students without preferences first, then the lowest averages; ties by the higher student number
+     * (the exact opposite of {@link #CANDIDATES_BY_AVERAGE}).
+     */
+    static final Comparator<Candidate> LEFTOVERS_FIRST = Comparator
+            .comparing(Candidate::hasPreferences) // false (no preferences) comes first
+            .thenComparing(CANDIDATES_BY_AVERAGE.reversed());
+
+    /**
+     * Number of groups for the given number of students. The division is rounded down, and the students
+     * left over join existing groups, one per group (52 students in groups of 5 gives 10 groups: 2 of 6 and
+     * 8 of 5). If more students are left over than there are groups, one more group is formed instead, so no
+     * group gets two extra members (13 students in groups of 5 gives 3 groups: 5, 4 and 4).
      *
      * @throws IllegalArgumentException if groupSize is zero or negative
      */
@@ -91,11 +107,14 @@ public final class RoleDistributionAlgorithm {
         if (groupSize <= 0) {
             throw new IllegalArgumentException("groupSize must be positive");
         }
-        return (numberOfStudents + groupSize - 1) / groupSize;
+        int fullGroups = numberOfStudents / groupSize;
+        int leftovers = numberOfStudents % groupSize;
+        return leftovers > fullGroups ? fullGroups + 1 : fullGroups;
     }
 
     /**
-     * Runs both steps: gives exactly one role to every student, then distributes them over the groups.
+     * Runs the three steps: gives exactly one role to every student, distributes them over the groups and,
+     * if some students are left over, places them, without a role, one per group.
      *
      * @param configurationRoles the role of each member of a group, as configured by the teacher; a role can
      *                           appear more than once (e.g. two "Developers" per group)
@@ -108,8 +127,20 @@ public final class RoleDistributionAlgorithm {
             throw new IllegalArgumentException("The configuration has no roles");
         }
         int groups = numberOfGroups(candidates.size(), configurationRoles.size());
-        Map<String, List<Assignment>> byRole = assignRoles(configurationRoles, groups, candidates);
-        return new Result(groups, byRole, dealIntoGroups(groups, byRole));
+        // Positive only when the students left over fit one per group; zero or negative (empty places)
+        // when the students divide evenly or when one more group was formed
+        int extra = candidates.size() - groups * configurationRoles.size();
+
+        // The students left over are chosen before the roles, so the others fill the places exactly
+        List<Candidate> leftovers = extra > 0
+                ? candidates.stream().sorted(LEFTOVERS_FIRST).limit(extra).toList()
+                : List.of();
+        List<Candidate> others = candidates.stream().filter(candidate -> !leftovers.contains(candidate)).toList();
+
+        Map<String, List<Assignment>> byRole = assignRoles(configurationRoles, groups, others);
+        List<List<Assignment>> result = dealIntoGroups(groups, byRole);
+        placeLeftovers(candidates, leftovers, result);
+        return new Result(groups, byRole, result);
     }
 
     /**
@@ -228,5 +259,57 @@ public final class RoleDistributionAlgorithm {
                 .limit(count)
                 .sorted()
                 .toList();
+    }
+
+    /**
+     * Step 3 - students left over (issue #24). They get no role: roles are never shown to students, so these
+     * students only join a group to balance the averages, and they never take a role from someone with a
+     * higher average. They are placed best average first, each in a different group: the one whose average,
+     * with them in it, is closest to the average of all the students of the unit (ties: the lower group number).
+     *
+     * @param candidates every student of the unit, used for the overall average
+     * @param leftovers  the students left over; never more than the number of groups
+     * @param groups     the groups formed in step 2; each leftover is added to one of them
+     */
+    static void placeLeftovers(List<Candidate> candidates, List<Candidate> leftovers, List<List<Assignment>> groups) {
+        if (leftovers.isEmpty()) {
+            return;
+        }
+        Double overall = mean(candidates.stream());
+        // Groups that have not received a leftover yet
+        List<Integer> free = new ArrayList<>();
+        for (int i = 0; i < groups.size(); i++) {
+            free.add(i);
+        }
+        for (Candidate candidate : leftovers.stream().sorted(CANDIDATES_BY_AVERAGE).toList()) {
+            int best = free.stream()
+                    .min(Comparator.comparingDouble((Integer i) -> distance(groups.get(i), candidate, overall))
+                            .thenComparingInt(i -> i))
+                    .orElseThrow();
+            free.remove(Integer.valueOf(best));
+            groups.get(best).add(new Assignment(candidate, null, null));
+        }
+    }
+
+    /**
+     * How far the average of a group, with the given student added, is from the overall average.
+     * Safeguard only: if nobody involved has an average (not expected), the group goes last.
+     */
+    private static double distance(List<Assignment> group, Candidate candidate, Double overall) {
+        Double average = mean(Stream.concat(group.stream().map(Assignment::candidate), Stream.of(candidate)));
+        if (average == null || overall == null) {
+            return Double.MAX_VALUE;
+        }
+        return Math.abs(average - overall);
+    }
+
+    /**
+     * The mean of the students' grade averages, leaving out (not expected) missing ones;
+     * null if none of them has an average.
+     */
+    private static Double mean(Stream<Candidate> students) {
+        List<Double> averages = students.map(Candidate::gradeAverage).filter(Objects::nonNull).toList();
+        return averages.isEmpty() ? null
+                : averages.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
     }
 }

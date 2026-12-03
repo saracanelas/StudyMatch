@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <ul>
  *   <li>Step 1 (roles): first choices, disputed roles, students without preferences.</li>
  *   <li>Step 2 (groups): the serpentine and the group sizes.</li>
+ *   <li>Step 3 (students left over, issue #24): who is left over and their group, without a role.</li>
  *   <li>A final test with random inputs checks the rules that must always hold.</li>
  * </ul>
  */
@@ -46,6 +47,7 @@ class RoleDistributionAlgorithmTest {
 
     /**
      * The role each student got, as student number -> role, so a whole result can be checked in one assert.
+     * Students left over have no role, so they are not in it.
      */
     private static Map<String, String> roleOf(Result result) {
         return result.studentsByRole().values().stream().flatMap(List::stream)
@@ -62,12 +64,14 @@ class RoleDistributionAlgorithmTest {
     // ----- Number of groups and invalid input -----
 
     @Test
-    @DisplayName("numberOfGroups rounds up so no group is bigger than the configured size")
+    @DisplayName("numberOfGroups rounds down, unless more students are left over than there are groups")
     void numberOfGroups() {
-        assertEquals(2, RoleDistributionAlgorithm.numberOfGroups(8, 4));  // exact: 2 groups of 4
-        assertEquals(3, RoleDistributionAlgorithm.numberOfGroups(10, 4)); // 2.5 rounded up: 4, 3 and 3
-        assertEquals(1, RoleDistributionAlgorithm.numberOfGroups(3, 4));  // fewer students than one group
-        assertEquals(0, RoleDistributionAlgorithm.numberOfGroups(0, 4));  // no students, no groups
+        assertEquals(2, RoleDistributionAlgorithm.numberOfGroups(8, 4));   // exact: 2 groups of 4
+        assertEquals(2, RoleDistributionAlgorithm.numberOfGroups(10, 4));  // 2 left over, 2 groups: 5 and 5
+        assertEquals(10, RoleDistributionAlgorithm.numberOfGroups(52, 5)); // 2 left over, 10 groups: 2 of 6, 8 of 5
+        assertEquals(3, RoleDistributionAlgorithm.numberOfGroups(13, 5));  // 3 left over, only 2 groups: one more group
+        assertEquals(1, RoleDistributionAlgorithm.numberOfGroups(3, 4));   // fewer students than one group
+        assertEquals(0, RoleDistributionAlgorithm.numberOfGroups(0, 4));   // no students, no groups
         // A group size of 0 would divide by zero, so it is refused
         assertThrows(IllegalArgumentException.class, () -> RoleDistributionAlgorithm.numberOfGroups(4, 0));
     }
@@ -232,11 +236,12 @@ class RoleDistributionAlgorithmTest {
         assertEquals(List.of("4", "1"), numbers(result.studentsByRole().get("Tester"))); // "1" goes last
     }
 
+    // ----- Step 3: students left over (issue #24) -----
+
     @Test
-    @DisplayName("when students do not fill every group, group sizes differ by at most one")
-    void unevenGroups() {
-        // 10 students in groups of 4: 3 groups and 12 places, so 2 places stay empty.
-        // Provisional behaviour, to be replaced by issue #24
+    @DisplayName("students left over join different groups instead of leaving places empty")
+    void leftoversJoinDifferentGroups() {
+        // 10 students in groups of 4: 2 full groups and 2 students left over, one for each group
         List<Candidate> candidates = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             candidates.add(student("s" + i, 10.0 + i, "Leader", "Developer", "Tester"));
@@ -244,16 +249,105 @@ class RoleDistributionAlgorithmTest {
         Result result = RoleDistributionAlgorithm.distribute(
                 List.of("Leader", "Developer", "Developer", "Tester"), candidates);
 
+        assertEquals(2, result.numberOfGroups());
+        assertEquals(List.of(5, 5), result.groups().stream().map(List::size).toList());
+    }
+
+    @Test
+    @DisplayName("the student left over joins the group whose average gets closest to the overall one")
+    void leftoverPlacement() {
+        // 5 students in groups of 2: 2 groups and 1 student left over, "x", the lowest average.
+        // Without "x": group 1 = a1 (18) + b2 (13) = 15.5 and group 2 = a2 (12) + b1 (17) = 14.5.
+        // Overall average = (18 + 12 + 17 + 13 + 9) / 5 = 13.8.
+        // "x" in group 1: (18 + 13 + 9) / 3 = 13.33 (0.47 away); in group 2: (12 + 17 + 9) / 3 = 12.67 (1.13 away)
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                student("a1", 18.0, "A", "B"), student("a2", 12.0, "A", "B"),
+                student("b1", 17.0, "B", "A"), student("b2", 13.0, "B", "A"),
+                student("x", 9.0, "B", "A")));
+
+        assertEquals(List.of("a1", "b2", "x"), numbers(result.groups().get(0)));
+        assertEquals(List.of("a2", "b1"), numbers(result.groups().get(1)));
+        // "x" has no role and is not in the list of any role
+        Assignment x = result.groups().get(0).get(2);
+        assertNull(x.role());
+        assertNull(x.preferenceRank());
+        assertFalse(roleOf(result).containsKey("x"));
+    }
+
+    @Test
+    @DisplayName("students without preferences are left over first, even with the best average, and every role stays within capacity")
+    void leftoverWithoutPreferencesFirst() {
+        // 5 students in groups of 2: 1 left over. "n" did not answer, so "n" is left over and not "low",
+        // who has the lowest average and keeps their first choice
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                withoutPreferences("n", 19.0),
+                student("1", 15.0, "A", "B"), student("2", 14.0, "B", "A"),
+                student("3", 13.0, "A", "B"), student("low", 8.0, "B", "A")));
+
+        assertEquals(Map.of("1", "A", "3", "A", "2", "B", "low", "B"), roleOf(result)); // 2 places each, "n" has none
+        assertEquals(List.of(2, 3), result.groups().stream().map(List::size).sorted().toList());
+        assertTrue(result.groups().stream().flatMap(List::stream)
+                .anyMatch(a -> a.candidate().studentNumber().equals("n") && a.role() == null));
+    }
+
+    @Test
+    @DisplayName("a student left over does not take part in the roles, so they never take a role from a higher average")
+    void leftoverDoesNotCompeteForRoles() {
+        // 7 students in groups of 3: 2 groups and 1 left over, "low", the lowest average, who also wants Leader.
+        // The 2 Leader places go to "1" and "2"; "3" (15.0) gets Developer and "low" gets no role at all
+        Result result = RoleDistributionAlgorithm.distribute(List.of("Leader", "Developer", "Developer"), List.of(
+                student("1", 18.0, "Leader", "Developer"), student("2", 16.0, "Leader", "Developer"),
+                student("3", 15.0, "Leader", "Developer"), student("4", 14.0, "Developer", "Leader"),
+                student("5", 13.0, "Developer", "Leader"), student("6", 12.0, "Developer", "Leader"),
+                student("low", 8.0, "Leader", "Developer")));
+
+        assertEquals(List.of("1", "2"), numbers(result.studentsByRole().get("Leader")));
+        assertEquals("Developer", roleOf(result).get("3"));
+        assertFalse(roleOf(result).containsKey("low"));
+        assertEquals(List.of(3, 4), result.groups().stream().map(List::size).sorted().toList());
+    }
+
+    @Test
+    @DisplayName("when more students are left over than there are groups, one more group is formed")
+    void extraGroup() {
+        // 13 students in groups of 5: 2 full groups would leave 3 students over, more than the 2 groups.
+        // So there are 3 groups, the serpentine deals everyone, and no group is over the configured size
+        List<Candidate> candidates = new ArrayList<>();
+        for (int i = 0; i < 13; i++) {
+            candidates.add(student("s" + i, 10.0 + i, "A", "B", "C", "D", "E"));
+        }
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B", "C", "D", "E"), candidates);
+
         assertEquals(3, result.numberOfGroups());
-        // Sorted so the check does not depend on which group got the extra member
-        List<Integer> sizes = result.groups().stream().map(List::size).sorted().toList();
-        assertEquals(List.of(3, 3, 4), sizes);
+        assertEquals(List.of(4, 4, 5), result.groups().stream().map(List::size).sorted().toList());
+    }
+
+    @Test
+    @DisplayName("fewer students than one group form a single smaller group")
+    void fewerStudentsThanOneGroup() {
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B", "C", "D"), List.of(
+                student("1", 15.0, "A", "B", "C", "D"), student("2", 14.0, "A", "B", "C", "D"),
+                student("3", 13.0, "A", "B", "C", "D")));
+
+        assertEquals(1, result.numberOfGroups());
+        assertEquals(List.of("1", "2", "3"), numbers(result.groups().get(0)));
+        assertEquals(Map.of("1", "A", "2", "B", "3", "C"), roleOf(result));
+    }
+
+    @Test
+    @DisplayName("no students: no groups and empty roles")
+    void noStudents() {
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of());
+
+        assertEquals(0, result.numberOfGroups());
+        assertTrue(result.groups().isEmpty());
+        result.studentsByRole().values().forEach(list -> assertTrue(list.isEmpty()));
     }
 
     // ----- Rules that must always hold -----
 
     @Test
-    @DisplayName("random inputs: one role per student, roles within capacity, balanced groups never over size")
+    @DisplayName("random inputs: one role per student except those left over, roles within capacity, at most one extra member per group")
     void invariantsOnRandomInputs() {
         // Fixed seed: the "random" inputs are the same on every run, so a failure can be reproduced
         Random random = new Random(23);
@@ -285,29 +379,35 @@ class RoleDistributionAlgorithmTest {
 
             Result result = RoleDistributionAlgorithm.distribute(roles, candidates);
             int groups = result.numberOfGroups();
+            // Students left over (issue #24): 0 when they divide evenly or when one more group was formed
+            int leftovers = Math.max(0, numberOfStudents - groups * roles.size());
+            assertTrue(leftovers <= groups);
 
-            // every student appears exactly once, in the roles and in the groups
+            // every student appears exactly once in the groups, and once in the roles unless left over
             // (Set.add returns false for a repeated student, which fails the assertTrue)
             Set<String> inRoles = new HashSet<>();
             result.studentsByRole().values().forEach(list -> list.forEach(a ->
                     assertTrue(inRoles.add(a.candidate().studentNumber()))));
             Set<String> inGroups = new HashSet<>();
             result.groups().forEach(list -> list.forEach(a -> assertTrue(inGroups.add(a.candidate().studentNumber()))));
-            assertEquals(numberOfStudents, inRoles.size());
+            assertEquals(numberOfStudents - leftovers, inRoles.size());
             assertEquals(numberOfStudents, inGroups.size());
 
             // roles within capacity: (times the role appears in a group) x (number of groups)
             result.studentsByRole().forEach((role, list) ->
                     assertTrue(list.size() <= Collections.frequency(roles, role) * groups));
 
-            // groups: never over size, sizes differ by at most one, each role at most as often as configured
+            // groups: exactly "leftovers" groups have one extra member (without a role), the others are never
+            // over size, sizes differ by at most one, and each role at most as often as configured
             int min = result.groups().stream().mapToInt(List::size).min().orElseThrow();
             int max = result.groups().stream().mapToInt(List::size).max().orElseThrow();
-            assertTrue(max <= roles.size());
+            assertTrue(max <= roles.size() + (leftovers > 0 ? 1 : 0));
+            assertEquals(leftovers, result.groups().stream().filter(group -> group.size() > roles.size()).count());
             assertTrue(max - min <= 1);
             for (List<Assignment> group : result.groups()) {
+                assertEquals(group.size() > roles.size() ? 1 : 0, group.stream().filter(a -> a.role() == null).count());
                 for (String role : distinct) {
-                    long count = group.stream().filter(a -> a.role().equals(role)).count();
+                    long count = group.stream().filter(a -> role.equals(a.role())).count();
                     assertTrue(count <= Collections.frequency(roles, role));
                 }
             }

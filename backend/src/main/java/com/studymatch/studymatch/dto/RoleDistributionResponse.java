@@ -30,7 +30,8 @@ public record RoleDistributionResponse(
      *
      * @param role     the name of the role
      * @param capacity how many students the role can take: (times it appears in a group) x (number of groups)
-     * @param students the students placed in the role, best average first
+     * @param students the students placed in the role, best average first. Students left over when the
+     *                 students do not divide evenly by the group size have no role, so they are not here
      */
     public record RoleSummary(String role, int capacity, List<Member> students) {}
 
@@ -53,9 +54,10 @@ public record RoleDistributionResponse(
      * @param nameStudent    the student's name; null only in the exceptional case of a missing Student record
      * @param gradeAverage   the student's grade average; null only in the exceptional, unexpected case of a
      *                       student without grades
-     * @param role           the role given to the student
+     * @param role           the role given to the student; null for a student left over (issue #24), who joins
+     *                       a group without a role, only to balance the averages
      * @param preferenceRank where that role was in the student's ranking (1 = first choice, 2 = second...),
-     *                       or null if the student did not submit preferences
+     *                       or null if the student did not submit preferences or was left over
      */
     public record Member(String studentNumber, String nameStudent, Double gradeAverage,
                          String role, Integer preferenceRank) {}
