@@ -575,10 +575,11 @@ class RoleDistributionAlgorithmTest {
     }
 
     @Test
-    @DisplayName("groups of 3 to 5 members: the best and the worst group average differ by less than 2 values")
-    void groupAveragesWithinTwoValues() {
-        // Fixed seed: the same 300 units on every run, of 10 to 60 students (so also small units, uneven numbers
-        // and units that get one more group), with averages spread over the whole 10 to 20 range
+    @DisplayName("groups of 3 to 5 members: in 300 sampled units the group averages differ by less than 2 values")
+    void groupAveragesWithinTwoValuesInSampledUnits() {
+        // Not a proof that the limit always holds: it is checked on the 300 units of this fixed seed only (the
+        // same units on every run), of 10 to 60 students (so also small units, uneven numbers and units that get
+        // one more group), with averages spread over the whole 10 to 20 range
         Random random = new Random(26);
         List<List<String>> configurations = List.of(
                 List.of("A", "B", "C"),
@@ -601,26 +602,30 @@ class RoleDistributionAlgorithmTest {
     }
 
     @Test
-    @DisplayName("groups of 2: the 2-value limit cannot be promised, but the result is the best possible")
-    void groupsOfTwoCannotAlwaysMeetTheLimit() {
+    @DisplayName("groups of 2: one unit where the 2-value limit cannot be met, and the algorithm picks the best option")
+    void groupsOfTwoCanExceedTheLimit() {
         // Known limitation: with only 2 members per group, one very high average cannot be compensated.
-        // a1 (20) must be in an A place and every other student has 10, so some group always has 20 + 10 = 15
-        // and the other 10 + 10 = 10, 5 points apart. The algorithm reaches that best possible result
+        // There are only two ways of pairing the A and B students:
+        //   a1 (20) + b1 (12) = 16 and a2 (10) + b2 (10) = 10 -> 6 points apart
+        //   a1 (20) + b2 (10) = 15 and a2 (10) + b1 (12) = 11 -> 4 points apart
+        // Both exceed 2 values, so the limit cannot be met; the algorithm must pick the second one
         Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
                 student("a1", 20.0, "A", "B"), student("a2", 10.0, "A", "B"),
-                student("b1", 10.0, "B", "A"), student("b2", 10.0, "B", "A")));
+                student("b1", 12.0, "B", "A"), student("b2", 10.0, "B", "A")));
 
-        assertEquals(5.0, spread(result.groups()), 1e-9);
-        assertEquals(bestPossibleSpread(result.groups()), spread(result.groups()), 1e-9);
+        assertEquals(Map.of("a1", "A", "a2", "A", "b1", "B", "b2", "B"), roleOf(result));
+        assertEquals(4.0, bestPossibleSpread(result.groups()), 1e-9);
+        assertEquals(4.0, spread(result.groups()), 1e-9);
     }
 
     @Test
-    @Timeout(5)
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @DisplayName("the algorithm stops quickly with a large unit where everyone disputes the same roles")
     void stopsWithLargeUnit() {
         // Worst case for the rounds of step 1 (every student has the same ranking, so a role is disputed in
         // every round) and many groups for the swaps of step 4: 502 students, 125 groups and 2 left over.
-        // If any step looped forever, @Timeout would fail the test
+        // If any step looped forever, @Timeout would fail the test (in a separate thread, so that it also
+        // interrupts an infinite loop instead of waiting for it to end)
         List<String> roles = List.of("Leader", "Developer", "Developer", "Tester");
         List<Candidate> candidates = new ArrayList<>();
         for (int i = 0; i < 502; i++) {
