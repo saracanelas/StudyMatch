@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -18,17 +19,9 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Unit tests of {@link RoleDistributionAlgorithm}. The algorithm has no database, so the students are built
- * directly in each test and the result is checked without mocks.
- * <ul>
- *   <li>Step 1 (roles): first choices, disputed roles, students without preferences.</li>
- *   <li>Step 2 (groups): the serpentine and the group sizes.</li>
- *   <li>A final test with random inputs checks the rules that must always hold.</li>
- * </ul>
+ * Unit tests of {@link RoleDistributionAlgorithm}.
  */
 class RoleDistributionAlgorithmTest {
-
-    // ----- Helpers -----
 
     /**
      * A student who submitted preferences: the ranking goes from the favourite role to the least wanted.
@@ -46,10 +39,30 @@ class RoleDistributionAlgorithmTest {
 
     /**
      * The role each student got, as student number -> role, so a whole result can be checked in one assert.
+     * Students left over have no role, so they are not in it.
      */
     private static Map<String, String> roleOf(Result result) {
         return result.studentsByRole().values().stream().flatMap(List::stream)
                 .collect(Collectors.toMap(a -> a.candidate().studentNumber(), Assignment::role));
+    }
+
+    /**
+     * The average of a group, leaving out (not expected) members without an average; null if none has one.
+     */
+    private static Double average(List<Assignment> group) {
+        List<Double> averages = group.stream().map(a -> a.candidate().gradeAverage())
+                .filter(java.util.Objects::nonNull).toList();
+        return averages.isEmpty() ? null : averages.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+    }
+
+    /**
+     * The difference between the best and the worst group average.
+     */
+    private static double spread(List<List<Assignment>> groups) {
+        List<Double> averages = groups.stream().map(RoleDistributionAlgorithmTest::average)
+                .filter(java.util.Objects::nonNull).toList();
+        return averages.isEmpty() ? 0
+                : Collections.max(averages) - Collections.min(averages);
     }
 
     /**
@@ -62,12 +75,14 @@ class RoleDistributionAlgorithmTest {
     // ----- Number of groups and invalid input -----
 
     @Test
-    @DisplayName("numberOfGroups rounds up so no group is bigger than the configured size")
+    @DisplayName("numberOfGroups rounds down, unless more students are left over than there are groups")
     void numberOfGroups() {
-        assertEquals(2, RoleDistributionAlgorithm.numberOfGroups(8, 4));  // exact: 2 groups of 4
-        assertEquals(3, RoleDistributionAlgorithm.numberOfGroups(10, 4)); // 2.5 rounded up: 4, 3 and 3
-        assertEquals(1, RoleDistributionAlgorithm.numberOfGroups(3, 4));  // fewer students than one group
-        assertEquals(0, RoleDistributionAlgorithm.numberOfGroups(0, 4));  // no students, no groups
+        assertEquals(2, RoleDistributionAlgorithm.numberOfGroups(8, 4));   // exact: 2 groups of 4
+        assertEquals(2, RoleDistributionAlgorithm.numberOfGroups(10, 4));  // 2 left over, 2 groups: 5 and 5
+        assertEquals(10, RoleDistributionAlgorithm.numberOfGroups(52, 5)); // 2 left over, 10 groups: 2 of 6, 8 of 5
+        assertEquals(3, RoleDistributionAlgorithm.numberOfGroups(13, 5));  // 3 left over, only 2 groups: one more group
+        assertEquals(1, RoleDistributionAlgorithm.numberOfGroups(3, 4));   // fewer students than one group
+        assertEquals(0, RoleDistributionAlgorithm.numberOfGroups(0, 4));   // no students, no groups
         // A group size of 0 would divide by zero, so it is refused
         assertThrows(IllegalArgumentException.class, () -> RoleDistributionAlgorithm.numberOfGroups(4, 0));
     }
@@ -232,11 +247,12 @@ class RoleDistributionAlgorithmTest {
         assertEquals(List.of("4", "1"), numbers(result.studentsByRole().get("Tester"))); // "1" goes last
     }
 
+    // ----- Step 3: students left over (issue #24) -----
+
     @Test
-    @DisplayName("when students do not fill every group, group sizes differ by at most one")
-    void unevenGroups() {
-        // 10 students in groups of 4: 3 groups and 12 places, so 2 places stay empty.
-        // Provisional behaviour, to be replaced by issue #24
+    @DisplayName("students left over join different groups instead of leaving places empty")
+    void leftoversJoinDifferentGroups() {
+        // 10 students in groups of 4: 2 full groups and 2 students left over, one for each group
         List<Candidate> candidates = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             candidates.add(student("s" + i, 10.0 + i, "Leader", "Developer", "Tester"));
@@ -244,16 +260,304 @@ class RoleDistributionAlgorithmTest {
         Result result = RoleDistributionAlgorithm.distribute(
                 List.of("Leader", "Developer", "Developer", "Tester"), candidates);
 
+        assertEquals(2, result.numberOfGroups());
+        assertEquals(List.of(5, 5), result.groups().stream().map(List::size).toList());
+    }
+
+    @Test
+    @DisplayName("the student left over joins the group whose average gets closest to the overall one")
+    void leftoverPlacement() {
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                student("a1", 18.0, "A", "B"), student("a2", 12.0, "A", "B"),
+                student("b1", 17.0, "B", "A"), student("b2", 13.0, "B", "A"),
+                student("x", 9.0, "B", "A")));
+
+        assertEquals(List.of("a1", "b2", "x"), numbers(result.groups().get(0)));
+        assertEquals(List.of("a2", "b1"), numbers(result.groups().get(1)));
+        // "x" has no role and is not in the list of any role
+        Assignment x = result.groups().get(0).get(2);
+        assertNull(x.role());
+        assertNull(x.preferenceRank());
+        assertFalse(roleOf(result).containsKey("x"));
+    }
+
+    @Test
+    @DisplayName("students without preferences are left over first, even with the best average, and every role stays within capacity")
+    void leftoverWithoutPreferencesFirst() {
+        // 5 students in groups of 2: 1 left over. "n" did not answer, so "n" is left over,
+        // who has the lowest average and keeps their first choice
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                withoutPreferences("n", 19.0),
+                student("1", 15.0, "A", "B"), student("2", 14.0, "B", "A"),
+                student("3", 13.0, "A", "B"), student("low", 8.0, "B", "A")));
+
+        assertEquals(Map.of("1", "A", "3", "A", "2", "B", "low", "B"), roleOf(result)); // 2 places each, "n" has none
+        assertEquals(List.of(2, 3), result.groups().stream().map(List::size).sorted().toList());
+        assertTrue(result.groups().stream().flatMap(List::stream)
+                .anyMatch(a -> a.candidate().studentNumber().equals("n") && a.role() == null));
+    }
+
+    @Test
+    @DisplayName("a student left over does not take part in the roles, so they never take a role from a higher average")
+    void leftoverDoesNotCompeteForRoles() {
+        // 7 students in groups of 3: 2 groups and 1 left over, the lowest average student, who also wants Leader.
+        // The 2 Leader places go to "1" and "2"; "3" (15.0) gets Developer and the left over student gets no role at all
+        Result result = RoleDistributionAlgorithm.distribute(List.of("Leader", "Developer", "Developer"), List.of(
+                student("1", 18.0, "Leader", "Developer"), student("2", 16.0, "Leader", "Developer"),
+                student("3", 15.0, "Leader", "Developer"), student("4", 14.0, "Developer", "Leader"),
+                student("5", 13.0, "Developer", "Leader"), student("6", 12.0, "Developer", "Leader"),
+                student("low", 8.0, "Leader", "Developer")));
+
+        assertEquals(List.of("1", "2"), numbers(result.studentsByRole().get("Leader")));
+        assertEquals("Developer", roleOf(result).get("3"));
+        assertFalse(roleOf(result).containsKey("low"));
+        assertEquals(List.of(3, 4), result.groups().stream().map(List::size).sorted().toList());
+    }
+
+    @Test
+    @DisplayName("when more students are left over than there are groups, one more group is formed")
+    void extraGroup() {
+        // 13 students in groups of 5: 2 full groups would leave 3 students over, more than the 2 groups.
+        // So there are 3 groups, the serpentine deals everyone, and no group is over the configured size
+        List<Candidate> candidates = new ArrayList<>();
+        for (int i = 0; i < 13; i++) {
+            candidates.add(student("s" + i, 10.0 + i, "A", "B", "C", "D", "E"));
+        }
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B", "C", "D", "E"), candidates);
+
         assertEquals(3, result.numberOfGroups());
-        // Sorted so the check does not depend on which group got the extra member
-        List<Integer> sizes = result.groups().stream().map(List::size).sorted().toList();
-        assertEquals(List.of(3, 3, 4), sizes);
+        assertEquals(List.of(4, 4, 5), result.groups().stream().map(List::size).sorted().toList());
+    }
+
+    @Test
+    @DisplayName("fewer students than one group form a single smaller group")
+    void fewerStudentsThanOneGroup() {
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B", "C", "D"), List.of(
+                student("1", 15.0, "A", "B", "C", "D"), student("2", 14.0, "A", "B", "C", "D"),
+                student("3", 13.0, "A", "B", "C", "D")));
+
+        assertEquals(1, result.numberOfGroups());
+        assertEquals(List.of("1", "2", "3"), numbers(result.groups().get(0)));
+        assertEquals(Map.of("1", "A", "2", "B", "3", "C"), roleOf(result));
+    }
+
+    @Test
+    @DisplayName("no students: no groups and empty roles")
+    void noStudents() {
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of());
+
+        assertEquals(0, result.numberOfGroups());
+        assertTrue(result.groups().isEmpty());
+        result.studentsByRole().values().forEach(list -> assertTrue(list.isEmpty()));
+    }
+
+    // ----- Step 4: balance -----
+
+    @Test
+    @DisplayName("the balance step swaps students of the same role when the serpentine leaves the groups far apart")
+    void balanceSwapsSameRole() {
+        // 6 students in groups of 3, one per role in each group. The serpentine alone gives
+        // group 1 = a1 (20) + b2 (14) + c1 (13) = 15.67 and group 2 = a2 (10) + b1 (15) + c2 (0) = 8.33: 7.33 apart.
+        // Swapping the two A students gives 12.33 and 11.67: only 0.67 apart, and nobody changes role
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B", "C"), List.of(
+                student("a1", 20.0, "A", "B", "C"), student("a2", 10.0, "A", "B", "C"),
+                student("b1", 15.0, "B", "A", "C"), student("b2", 14.0, "B", "A", "C"),
+                student("c1", 13.0, "C", "A", "B"), student("c2", 0.0, "C", "A", "B")));
+
+        assertEquals(List.of("a2", "b2", "c1"), numbers(result.groups().get(0)));
+        assertEquals(List.of("a1", "b1", "c2"), numbers(result.groups().get(1)));
+        assertEquals(0.67, spread(result.groups()), 0.01);
+        assertEquals(Map.of("a1", "A", "a2", "A", "b1", "B", "b2", "B", "c1", "C", "c2", "C"), roleOf(result));
+    }
+
+    @Test
+    @DisplayName("the balance step changes nothing when no swap of the same role helps")
+    void balanceKeepsBalancedGroups() {
+        // The serpentine already gives 14.5 in every group, so the groups stay as they were dealt
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                student("a1", 18.0, "A", "B"), student("a2", 15.0, "A", "B"), student("a3", 12.0, "A", "B"),
+                student("b1", 17.0, "B", "A"), student("b2", 14.0, "B", "A"), student("b3", 11.0, "B", "A")));
+
+        assertEquals(0.0, spread(result.groups()), 1e-9);
+        assertEquals(List.of("a1", "b3"), numbers(result.groups().get(0)));
+    }
+
+    // ----- Quality of the balance -----
+
+    /**
+     * The smallest difference between the best and the worst group average that is possible keeping every
+     * student's role and the roles of each group: tries every way of placing the students of each role in
+     * the places of that role (brute force, so only for small units). Students left over count as one more
+     * "role", because they can only take each other's places.
+     */
+    private static double bestPossibleSpread(List<List<Assignment>> groups) {
+        // For each role: the group of each of its places, and its students
+        Map<String, List<Integer>> places = new LinkedHashMap<>();
+        Map<String, List<Assignment>> students = new LinkedHashMap<>();
+        for (int g = 0; g < groups.size(); g++) {
+            for (Assignment member : groups.get(g)) {
+                String role = String.valueOf(member.role());
+                places.computeIfAbsent(role, r -> new ArrayList<>()).add(g);
+                students.computeIfAbsent(role, r -> new ArrayList<>()).add(member);
+            }
+        }
+        List<List<Assignment>> current = new ArrayList<>();
+        groups.forEach(group -> current.add(new ArrayList<>()));
+        return tryEveryPlacement(new ArrayList<>(places.keySet()), 0, places, students, current);
+    }
+
+    /**
+     * Places the students of the role in every possible order, then the next roles, and
+     * returns the smallest difference found.
+     */
+    private static double tryEveryPlacement(List<String> roles, int index, Map<String, List<Integer>> places,
+                                            Map<String, List<Assignment>> students, List<List<Assignment>> current) {
+        if (index == roles.size()) {
+            return spread(current);
+        }
+        double best = Double.MAX_VALUE;
+        List<Integer> roleGroups = places.get(roles.get(index));
+        for (List<Assignment> order : permutations(students.get(roles.get(index)))) {
+            for (int i = 0; i < order.size(); i++) {
+                current.get(roleGroups.get(i)).add(order.get(i));
+            }
+            best = Math.min(best, tryEveryPlacement(roles, index + 1, places, students, current));
+            for (int i = 0; i < order.size(); i++) {
+                List<Assignment> group = current.get(roleGroups.get(i));
+                group.remove(group.size() - 1);
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Every order of the given students.
+     */
+    private static List<List<Assignment>> permutations(List<Assignment> students) {
+        if (students.isEmpty()) {
+            return List.of(List.of());
+        }
+        List<List<Assignment>> result = new ArrayList<>();
+        for (int i = 0; i < students.size(); i++) {
+            List<Assignment> rest = new ArrayList<>(students);
+            Assignment first = rest.remove(i);
+            for (List<Assignment> order : permutations(rest)) {
+                List<Assignment> withFirst = new ArrayList<>();
+                withFirst.add(first);
+                withFirst.addAll(order);
+                result.add(withFirst);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * How many placements {@link #bestPossibleSpread} has to try: the product of n! over the roles.
+     */
+    private static long placementsToTry(List<List<Assignment>> groups) {
+        Map<String, Integer> perRole = new LinkedHashMap<>();
+        groups.forEach(group -> group.forEach(a -> perRole.merge(String.valueOf(a.role()), 1, Integer::sum)));
+        long total = 1;
+        for (int count : perRole.values()) {
+            for (int i = 2; i <= count; i++) {
+                total *= i;
+            }
+        }
+        return total;
+    }
+
+    /**
+     * A student with a realistic grade average and, 4 times in 5, a random ranking of the roles.
+     */
+    private static Candidate randomStudent(Random random, int index, List<String> distinctRoles, double average) {
+        if (random.nextInt(5) == 0) {
+            return withoutPreferences("r" + index, average);
+        }
+        List<String> ranking = new ArrayList<>(distinctRoles);
+        Collections.shuffle(ranking, random);
+        return new Candidate("r" + index, average, ranking);
+    }
+
+    @Test
+    @DisplayName("small units: the groups are usually the most balanced possible, and never far from it")
+    void smallUnitsCloseToBestPossible() {
+        // Fixed seed: the same 200 units on every run. Each has 2 or 3 groups (with or without students left
+        // over) and averages from 8 to 19. The result is compared with the best possible distribution, found by
+        // trying every way of placing the students in the groups without changing their roles
+        Random random = new Random(24);
+        List<List<String>> configurations = List.of(
+                List.of("A", "B"), List.of("A", "B", "C"), List.of("A", "A", "B"), List.of("A", "B", "C", "D"));
+        int units = 0;
+        int best = 0;
+        double totalGap = 0;
+        double worstGap = 0;
+        while (units < 200) {
+            List<String> roles = configurations.get(random.nextInt(configurations.size()));
+            List<String> distinct = roles.stream().distinct().toList();
+            int numberOfStudents = roles.size() * 2 + random.nextInt(roles.size() * 2);
+            List<Candidate> candidates = new ArrayList<>();
+            for (int i = 0; i < numberOfStudents; i++) {
+                candidates.add(randomStudent(random, i, distinct, Math.round((8 + random.nextDouble() * 11) * 100) / 100.0));
+            }
+            List<List<Assignment>> groups = RoleDistributionAlgorithm.distribute(roles, candidates).groups();
+            if (placementsToTry(groups) > 50_000) {
+                continue; // too many to try them all in a unit test
+            }
+            units++;
+            double gap = spread(groups) - bestPossibleSpread(groups);
+            if (gap < 1e-9) {
+                best++;
+            }
+            totalGap += gap;
+            worstGap = Math.max(worstGap, gap);
+        }
+
+        assertTrue(best >= units * 6 / 10, "best possible in only " + best + " of " + units + " units");
+        assertTrue(totalGap / units <= 0.15, "on average " + totalGap / units + " points worse than the best possible");
+        assertTrue(worstGap <= 1.5, "one unit is " + worstGap + " points worse than the best possible");
+    }
+
+    @Test
+    @DisplayName("real-like units: the best and the worst group end up less than 1 point apart")
+    void realLikeUnitsWellBalanced() {
+        // Fixed seed: the same 60 units on every run, of 30 to 150 students, with averages like those of
+        // students who already passed units (mostly 11 to 15) and one role that most students want first
+        Random random = new Random(55);
+        List<List<String>> configurations = List.of(
+                List.of("A", "B", "C"), List.of("Leader", "Developer", "Developer", "Tester"),
+                List.of("A", "B", "C", "D", "E"), List.of("A", "B", "C", "D", "E", "F"));
+        double total = 0;
+        double worst = 0;
+        int units = 60;
+        for (int unit = 0; unit < units; unit++) {
+            List<String> roles = configurations.get(random.nextInt(configurations.size()));
+            List<String> distinct = roles.stream().distinct().toList();
+            int numberOfStudents = 30 + random.nextInt(121);
+            List<Candidate> candidates = new ArrayList<>();
+            for (int i = 0; i < numberOfStudents; i++) {
+                double average = Math.round(Math.clamp(13 + random.nextGaussian() * 2, 10, 19.5) * 100) / 100.0;
+                Candidate student = randomStudent(random, i, distinct, average);
+                if (student.hasPreferences() && random.nextInt(3) > 0) { // the popular role first
+                    List<String> ranking = new ArrayList<>(student.rankedRoles());
+                    ranking.remove(distinct.get(0));
+                    ranking.add(0, distinct.get(0));
+                    student = new Candidate(student.studentNumber(), average, ranking);
+                }
+                candidates.add(student);
+            }
+            double spread = spread(RoleDistributionAlgorithm.distribute(roles, candidates).groups());
+            total += spread;
+            worst = Math.max(worst, spread);
+        }
+        // Measured when this test was written: 0.15 points apart on average and 0.58 in the worst unit
+        assertTrue(total / units <= 0.3, "on average " + total / units + " points apart");
+        assertTrue(worst < 1, "one unit has groups " + worst + " points apart");
     }
 
     // ----- Rules that must always hold -----
 
     @Test
-    @DisplayName("random inputs: one role per student, roles within capacity, balanced groups never over size")
+    @DisplayName("random inputs: one role per student except those left over, roles within capacity, at most one extra member per group")
     void invariantsOnRandomInputs() {
         // Fixed seed: the "random" inputs are the same on every run, so a failure can be reproduced
         Random random = new Random(23);
@@ -285,29 +589,57 @@ class RoleDistributionAlgorithmTest {
 
             Result result = RoleDistributionAlgorithm.distribute(roles, candidates);
             int groups = result.numberOfGroups();
+            // Students left over: 0 when they divide evenly or when one more group was formed
+            int leftovers = Math.max(0, numberOfStudents - groups * roles.size());
+            assertTrue(leftovers <= groups);
 
-            // every student appears exactly once, in the roles and in the groups
+            // every student appears exactly once in the groups, and once in the roles unless left over
             // (Set.add returns false for a repeated student, which fails the assertTrue)
             Set<String> inRoles = new HashSet<>();
             result.studentsByRole().values().forEach(list -> list.forEach(a ->
                     assertTrue(inRoles.add(a.candidate().studentNumber()))));
             Set<String> inGroups = new HashSet<>();
             result.groups().forEach(list -> list.forEach(a -> assertTrue(inGroups.add(a.candidate().studentNumber()))));
-            assertEquals(numberOfStudents, inRoles.size());
+            assertEquals(numberOfStudents - leftovers, inRoles.size());
             assertEquals(numberOfStudents, inGroups.size());
 
             // roles within capacity: (times the role appears in a group) x (number of groups)
             result.studentsByRole().forEach((role, list) ->
                     assertTrue(list.size() <= Collections.frequency(roles, role) * groups));
 
-            // groups: never over size, sizes differ by at most one, each role at most as often as configured
+            // groups: exactly "leftovers" groups have one extra member (without a role), the others are never
+            // over size, sizes differ by at most one, and each role at most as often as configured
             int min = result.groups().stream().mapToInt(List::size).min().orElseThrow();
             int max = result.groups().stream().mapToInt(List::size).max().orElseThrow();
-            assertTrue(max <= roles.size());
+            assertTrue(max <= roles.size() + (leftovers > 0 ? 1 : 0));
+            assertEquals(leftovers, result.groups().stream().filter(group -> group.size() > roles.size()).count());
             assertTrue(max - min <= 1);
+            // balance: no swap of two students of the same role between groups lowers the difference
+            // between the best and the worst group average
+            double spread = spread(result.groups());
+            for (int g1 = 0; g1 < groups; g1++) {
+                for (int g2 = g1 + 1; g2 < groups; g2++) {
+                    for (int i = 0; i < result.groups().get(g1).size(); i++) {
+                        for (int j = 0; j < result.groups().get(g2).size(); j++) {
+                            Assignment x = result.groups().get(g1).get(i);
+                            Assignment y = result.groups().get(g2).get(j);
+                            if (!java.util.Objects.equals(x.role(), y.role())) {
+                                continue;
+                            }
+                            List<List<Assignment>> swapped = new ArrayList<>();
+                            result.groups().forEach(group -> swapped.add(new ArrayList<>(group)));
+                            swapped.get(g1).set(i, y);
+                            swapped.get(g2).set(j, x);
+                            assertTrue(spread(swapped) >= spread - 1e-9);
+                        }
+                    }
+                }
+            }
+
             for (List<Assignment> group : result.groups()) {
+                assertEquals(group.size() > roles.size() ? 1 : 0, group.stream().filter(a -> a.role() == null).count());
                 for (String role : distinct) {
-                    long count = group.stream().filter(a -> a.role().equals(role)).count();
+                    long count = group.stream().filter(a -> role.equals(a.role())).count();
                     assertTrue(count <= Collections.frequency(roles, role));
                 }
             }

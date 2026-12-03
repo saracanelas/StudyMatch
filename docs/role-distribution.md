@@ -1,7 +1,10 @@
-## Role Distribution (issue #23)
+## Role Distribution (issues #23 and #24)
 
 Splits the students of a curricular unit by the roles of its group configuration, using the
 preferences they submitted, and then deals them into groups with similar grade averages.
+When the number of students is not a multiple of the group size, the students left over join
+existing groups (issue #24). A final step swaps students of the same role between groups to bring
+the group averages closer.
 
 Code: `RoleDistributionAlgorithm` (the algorithm, no database) and `RoleDistributionService`
 (loads the data and calls it).
@@ -11,7 +14,8 @@ semester nobody has grades yet, and a different algorithm is used.
 
 **For safety reasons:** a student without an average (or without a `Student` record) is not expected. If it
 happens anyway, the algorithm still works instead of failing: that student loses disputed roles to
-students with an average, goes last when their role is dealt into the groups, is left out of their
+students with an average, is among the first to be left over (step 0, after the students without
+preferences), goes last when their role is dealt into the groups, is left out of their
 group's average, and appears in the response with `gradeAverage` (and possibly `nameStudent`) as `null`.
 This exists only to guarantee the distribution never breaks; it is not a supported scenario.
 
@@ -37,10 +41,10 @@ Response (abridged):
   "idUnit": 1,
   "numberOfStudents": 10,
   "groupSize": 4,
-  "numberOfGroups": 3,
+  "numberOfGroups": 2,
   "studentsWithoutPreferences": ["2024007"],
   "roles": [
-    { "role": "Leader", "capacity": 3,
+    { "role": "Leader", "capacity": 2,
       "students": [ { "studentNumber": "2024001", "nameStudent": "Ana", "gradeAverage": 17.2,
                       "role": "Leader", "preferenceRank": 1 } ] }
   ],
@@ -53,11 +57,33 @@ Response (abridged):
 `preferenceRank` is the position of the role in the student's ranking (1 = first choice), or `null`
 when the student did not submit preferences.
 
+Students left over (see step 3) have no role: they appear only in the `members` of their group, with
+`role` and `preferenceRank` `null`, and in no list of `roles`.
+
 ### Number of groups
 
-`numberOfGroups = ceil(students / groupSize)`. Groups are never bigger than the size chosen by the
-teacher; when the students do not divide evenly, some groups have one member fewer
-(10 students in groups of 4 → 3 groups of 4, 3 and 3). Those groups are missing one of the roles.
+`groupSize` is the size chosen by the teacher. Let `full = floor(students / groupSize)` and
+`leftovers = students mod groupSize`.
+
+| Case | Groups | Example |
+|------|--------|---------|
+| `leftovers = 0` | `full` | 20 students in groups of 5 → 4 groups of 5 |
+| `0 < leftovers ≤ full` | `full`, and `leftovers` of them get one extra member (step 3) | 52 in groups of 5 → 10 groups: 2 of 6 and 8 of 5 |
+| `leftovers > full` | `full + 1`, nobody extra; every student is dealt by the serpentine | 13 in groups of 5 → 3 groups: 5, 4 and 4 |
+
+The last row also covers a unit with fewer students than one group (3 students in groups of 4 → one
+group of 3). A unit with no students is refused with a 400 before the algorithm runs. In every case
+group sizes differ by at most one.
+
+### Step 0 – Students left over
+
+Only when `0 < leftovers ≤ full`. Before any role is given, the `leftovers` students are set aside:
+
+1. first the students **without preferences**;
+2. then, if more are needed, the students with the **lowest grade average** (ties: the higher student number).
+
+Among students without preferences the lowest averages are also chosen first. The other students now
+fill the places exactly, through steps 1 and 2. The students set aside are placed in step 3.
 
 ### Step 1 – Roles
 
@@ -73,8 +99,9 @@ takes 6 students and the other roles take 3.
    average** wins; ties go to the lower student number.
    This rewards merit when a role is disputed. It does not affect how balanced the groups are:
    that is done in step 2, which spreads every role over all the groups.
-3. Students **without preferences** are placed at the end, ordered by student number, each in the
-   role with the most free places (ties: the first role in the teacher's order).
+3. Students **without preferences** (the ones not set aside in step 0) are placed at the end,
+   ordered by student number, each in the role with the most free places (ties: the first role in
+   the teacher's order).
 
 Since every ranking contains every role and the total number of places is at least the number of
 students, **every student ends up with exactly one role**.
@@ -98,10 +125,84 @@ Example with roles `A, B` and 3 groups:
 
 When a round has fewer students than groups (a role that is not full), those students go to the
 groups that have fewer members so far, so **group sizes never differ by more than one**. A group never
-has a role more times than the configuration says.
+has a role more times than the configuration says (students left over have no role).
+
+### Step 3 – Placing the students left over
+
+Each student left over joins a different group, in a final round whose only aim is to balance the
+averages:
+
+- **Role:** none (`null`). Students never see roles, so they do not matter for these students, and
+  they never take a role from a student with a higher average.
+- **Group:** they are placed best average first. Each goes to the group, among those that have not
+  received a student left over yet, whose average **with them in it** is closest to the average of
+  all the students of the unit (ties: the lower group number).
+
+Example: roles `A, B`, 5 students, so 2 groups and 1 left over: `x` (9.0), the lowest average.
+
+| | Members after step 2 | Average | Average with `x` | Distance to 13.8 |
+|---|---|---|---|---|
+| Group 1 | A 18.0, B 13.0 | 15.5 | (18 + 13 + 9) / 3 = 13.33 | 0.47 |
+| Group 2 | A 12.0, B 17.0 | 14.5 | (12 + 17 + 9) / 3 = 12.67 | 1.13 |
+
+The overall average is (18 + 12 + 17 + 13 + 9) / 5 = 13.8, so `x` joins group 1, without a role.
+
+### Step 4 – Balancing the groups
+
+The serpentine alone balances well only when there are many rounds. With few roles, or a few very
+high or very low averages, the best and the worst group can end up several points apart (with the
+development seed, before this step: 4 to 6 points in most units).
+
+So, at the end, two students **of the same role** in different groups are swapped whenever the swap
+improves the balance; the students left over, who have no role, can only be swapped with each other.
+This repeats until no swap improves it. A swap improves the balance if it lowers the difference
+between the best and the worst group average or, with the same difference, brings the group
+averages closer to the average of all the students.
+
+Nobody changes role, so the preferences from step 1 are kept, and the group sizes do not change.
+Groups and students are always tried in the same order, so the result is still deterministic.
+
+Example with roles `A, B, C` and 2 groups. The serpentine gives:
+
+| | A | B | C | Average |
+|---|---|---|---|---|
+| Group 1 | 20.0 | 14.0 | 13.0 | 15.67 |
+| Group 2 | 10.0 | 15.0 | 0.0 | 8.33 |
+
+7.33 apart. Swapping the two A students gives group 1 = (10 + 14 + 13) / 3 = 12.33 and group 2 =
+(20 + 15 + 0) / 3 = 11.67, only 0.67 apart. No other swap improves it, so this is the result.
+
+With the development seed, the difference between the best and the worst group is now about 1 point
+or less in every unit except PW (3.36), whose groups have only 2 members and include students with
+extreme averages and students without one.
+
+### How good the balance is
+
+The seed has awkward cases on purpose, so the algorithm was also checked on generated units. The two
+checks below are tests in `RoleDistributionAlgorithmTest`, so they run on every build:
+
+| Check | Result when measured |
+|---|---|
+| 200 small units (2 or 3 groups, averages 8 to 19) compared with the **best possible** distribution, found by trying every placement that keeps the roles | best possible in 135 of 200; on average 0.10 points worse; 1.36 in the worst unit |
+| 60 units of 30 to 150 students with real-like averages (mostly 11 to 15) | best and worst group 0.15 points apart on average, 0.58 at most |
+
+Before step 4, with the serpentine alone, small units reached the best possible in only about 1 in 4
+cases, and could be more than 6 points from it.
+
+Speed: about 3 ms for 120 students and under 0.2 s for 500, so the distribution can still be
+calculated on every request.
+
+Repeating step 4 from several shuffled starting points was also tried. It reaches the best possible
+more often in small units (96% of the cases), but in units of 20 to 60 students it only lowered the
+average difference from 0.51 to 0.39 points and makes every request about 11 times slower, so it was
+left out.
 
 ### Known limitations
 
 - The grade average used is the student's global average (`Student.gradeAverage`).
-- The serpentine balances the averages well but not perfectly (e.g. with an odd number of rounds
-  a group can be slightly favoured).
+- Step 4 stops when no single swap helps. That is often, but not always, the best possible balance
+  with the same roles (see "How good the balance is"). No fixed limit (e.g. "at most 2 points
+  apart") can be promised, because small groups with extreme averages may not allow it.
+- Placing the students left over is greedy (one at a time), so it is not always the best possible
+  combination when several are left over.
+- A student left over has no role in their group.
