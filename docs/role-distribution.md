@@ -3,7 +3,8 @@
 Splits the students of a curricular unit by the roles of its group configuration, using the
 preferences they submitted, and then deals them into groups with similar grade averages.
 When the number of students is not a multiple of the group size, the students left over join
-existing groups (issue #24).
+existing groups (issue #24). A final step swaps students of the same role between groups to bring
+the group averages closer.
 
 Code: `RoleDistributionAlgorithm` (the algorithm, no database) and `RoleDistributionService`
 (loads the data and calls it).
@@ -146,11 +147,62 @@ Example: roles `A, B`, 5 students, so 2 groups and 1 left over: `x` (9.0), the l
 
 The overall average is (18 + 12 + 17 + 13 + 9) / 5 = 13.8, so `x` joins group 1, without a role.
 
+### Step 4 – Balancing the groups
+
+The serpentine alone balances well only when there are many rounds. With few roles, or a few very
+high or very low averages, the best and the worst group can end up several points apart (with the
+development seed, before this step: 4 to 6 points in most units).
+
+So, at the end, two students **of the same role** in different groups are swapped whenever the swap
+improves the balance; the students left over, who have no role, can only be swapped with each other.
+This repeats until no swap improves it. A swap improves the balance if it lowers the difference
+between the best and the worst group average or, with the same difference, brings the group
+averages closer to the average of all the students.
+
+Nobody changes role, so the preferences from step 1 are kept, and the group sizes do not change.
+Groups and students are always tried in the same order, so the result is still deterministic.
+
+Example with roles `A, B, C` and 2 groups. The serpentine gives:
+
+| | A | B | C | Average |
+|---|---|---|---|---|
+| Group 1 | 20.0 | 14.0 | 13.0 | 15.67 |
+| Group 2 | 10.0 | 15.0 | 0.0 | 8.33 |
+
+7.33 apart. Swapping the two A students gives group 1 = (10 + 14 + 13) / 3 = 12.33 and group 2 =
+(20 + 15 + 0) / 3 = 11.67, only 0.67 apart. No other swap improves it, so this is the result.
+
+With the development seed, the difference between the best and the worst group is now about 1 point
+or less in every unit except PW (3.36), whose groups have only 2 members and include students with
+extreme averages and students without one.
+
+### How good the balance is
+
+The seed has awkward cases on purpose, so the algorithm was also checked on generated units. The two
+checks below are tests in `RoleDistributionAlgorithmTest`, so they run on every build:
+
+| Check | Result when measured |
+|---|---|
+| 200 small units (2 or 3 groups, averages 8 to 19) compared with the **best possible** distribution, found by trying every placement that keeps the roles | best possible in 135 of 200; on average 0.10 points worse; 1.36 in the worst unit |
+| 60 units of 30 to 150 students with real-like averages (mostly 11 to 15) | best and worst group 0.15 points apart on average, 0.58 at most |
+
+Before step 4, with the serpentine alone, small units reached the best possible in only about 1 in 4
+cases, and could be more than 6 points from it.
+
+Speed: about 3 ms for 120 students and under 0.2 s for 500, so the distribution can still be
+calculated on every request.
+
+Repeating step 4 from several shuffled starting points was also tried. It reaches the best possible
+more often in small units (96% of the cases), but in units of 20 to 60 students it only lowered the
+average difference from 0.51 to 0.39 points and makes every request about 11 times slower, so it was
+left out.
+
 ### Known limitations
 
 - The grade average used is the student's global average (`Student.gradeAverage`).
-- The serpentine balances the averages well but not perfectly (e.g. with an odd number of rounds
-  a group can be slightly favoured).
+- Step 4 stops when no single swap helps. That is often, but not always, the best possible balance
+  with the same roles (see "How good the balance is"). No fixed limit (e.g. "at most 2 points
+  apart") can be promised, because small groups with extreme averages may not allow it.
 - Placing the students left over is greedy (one at a time), so it is not always the best possible
   combination when several are left over.
 - A student left over has no role in their group.
