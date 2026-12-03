@@ -5,6 +5,7 @@ import com.studymatch.studymatch.service.RoleDistributionAlgorithm.Candidate;
 import com.studymatch.studymatch.service.RoleDistributionAlgorithm.Result;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -552,6 +553,87 @@ class RoleDistributionAlgorithmTest {
         // Measured when this test was written: 0.15 points apart on average and 0.58 in the worst unit
         assertTrue(total / units <= 0.3, "on average " + total / units + " points apart");
         assertTrue(worst < 1, "one unit has groups " + worst + " points apart");
+    }
+
+    // ----- Issue #26: boundary conditions, balance limit and termination -----
+
+    @Test
+    @DisplayName("a single group gets every student, and a disputed role goes to the higher average")
+    void singleGroup() {
+        // 4 students in groups of 4: exactly one group, and all of them want Leader first
+        Result result = RoleDistributionAlgorithm.distribute(List.of("Leader", "Developer", "Developer", "Tester"),
+                List.of(student("1", 16.0, "Leader", "Developer", "Tester"),
+                        student("2", 15.0, "Leader", "Developer", "Tester"),
+                        student("3", 14.0, "Leader", "Tester", "Developer"),
+                        student("4", 13.0, "Leader", "Tester", "Developer")));
+
+        assertEquals(1, result.numberOfGroups());
+        assertEquals(4, result.groups().get(0).size());
+        // Only "1" keeps Leader. Round 2: "2" gets Developer, "3" gets Tester, "4" loses Tester to "3".
+        // Round 3: "4" gets the second Developer place
+        assertEquals(Map.of("1", "Leader", "2", "Developer", "3", "Tester", "4", "Developer"), roleOf(result));
+    }
+
+    @Test
+    @DisplayName("groups of 3 to 5 members: the best and the worst group average differ by less than 2 values")
+    void groupAveragesWithinTwoValues() {
+        // Fixed seed: the same 300 units on every run, of 10 to 60 students (so also small units, uneven numbers
+        // and units that get one more group), with averages spread over the whole 10 to 20 range
+        Random random = new Random(26);
+        List<List<String>> configurations = List.of(
+                List.of("A", "B", "C"),
+                List.of("Leader", "Developer", "Developer", "Tester"),
+                List.of("A", "B", "C", "D", "E"));
+        for (int unit = 0; unit < 300; unit++) {
+            List<String> roles = configurations.get(random.nextInt(configurations.size()));
+            List<String> distinct = roles.stream().distinct().toList();
+            int numberOfStudents = 10 + random.nextInt(51);
+            List<Candidate> candidates = new ArrayList<>();
+            for (int i = 0; i < numberOfStudents; i++) {
+                candidates.add(randomStudent(random, i, distinct, 10 + random.nextInt(101) / 10.0));
+            }
+
+            double spread = spread(RoleDistributionAlgorithm.distribute(roles, candidates).groups());
+
+            assertTrue(spread < 2.0, "unit " + unit + " (" + numberOfStudents + " students, groups of "
+                    + roles.size() + "): groups " + spread + " points apart");
+        }
+    }
+
+    @Test
+    @DisplayName("groups of 2: the 2-value limit cannot be promised, but the result is the best possible")
+    void groupsOfTwoCannotAlwaysMeetTheLimit() {
+        // Known limitation: with only 2 members per group, one very high average cannot be compensated.
+        // a1 (20) must be in an A place and every other student has 10, so some group always has 20 + 10 = 15
+        // and the other 10 + 10 = 10, 5 points apart. The algorithm reaches that best possible result
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                student("a1", 20.0, "A", "B"), student("a2", 10.0, "A", "B"),
+                student("b1", 10.0, "B", "A"), student("b2", 10.0, "B", "A")));
+
+        assertEquals(5.0, spread(result.groups()), 1e-9);
+        assertEquals(bestPossibleSpread(result.groups()), spread(result.groups()), 1e-9);
+    }
+
+    @Test
+    @Timeout(5)
+    @DisplayName("the algorithm stops quickly with a large unit where everyone disputes the same roles")
+    void stopsWithLargeUnit() {
+        // Worst case for the rounds of step 1 (every student has the same ranking, so a role is disputed in
+        // every round) and many groups for the swaps of step 4: 502 students, 125 groups and 2 left over.
+        // If any step looped forever, @Timeout would fail the test
+        List<String> roles = List.of("Leader", "Developer", "Developer", "Tester");
+        List<Candidate> candidates = new ArrayList<>();
+        for (int i = 0; i < 502; i++) {
+            double average = 10.0 + i % 11;
+            candidates.add(i % 10 == 0
+                    ? withoutPreferences("n" + i, average)
+                    : student("n" + i, average, "Leader", "Developer", "Tester"));
+        }
+
+        Result result = RoleDistributionAlgorithm.distribute(roles, candidates);
+
+        assertEquals(125, result.numberOfGroups());
+        assertEquals(502, result.groups().stream().mapToInt(List::size).sum());
     }
 
     // ----- Rules that must always hold -----
