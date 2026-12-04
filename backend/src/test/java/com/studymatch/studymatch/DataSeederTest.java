@@ -103,7 +103,7 @@ class DataSeederTest {
             assertEquals(GradeAverageService.weightedAverage(enrollments), student.getGradeAverage(),
                     "average of " + student.getNumberStudent());
             for (StudentCurricularUnit enrollment : enrollments) {
-                assertTrue(unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumber(
+                assertTrue(unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(
                         enrollment.getCurricularUnit().getIdUnit(), student.getNumberStudent()));
             }
         }
@@ -133,7 +133,7 @@ class DataSeederTest {
     void groupEdgeCases() {
         seeder.seed();
         GroupConfiguration es = configurationOf("ES");
-        long studentsInEs = unitEnrollmentRepository.countByCurricularUnitIdUnit(unitId("ES"));
+        long studentsInEs = unitEnrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(unitId("ES"));
         List<RolePreference> preferences = preferenceRepository.findByGroupConfigurationIdConfiguration(es.getIdConfiguration());
 
         assertNotEquals(0, studentsInEs % es.getNumberOfStudents());
@@ -154,12 +154,12 @@ class DataSeederTest {
             Set<String> roles = Set.copyOf(preference.getGroupConfiguration().getRoles());
             assertEquals(roles.size(), preference.getRankedRoles().size());
             assertEquals(roles, Set.copyOf(preference.getRankedRoles()));
-            assertTrue(unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumber(
+            assertTrue(unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(
                     preference.getIdUnit(), preference.getStudentNumber()));
         }
         for (GroupConfiguration configuration : configurationRepository.findAll()) {
             assertEquals(configuration.getNumberOfStudents(), configuration.getRoles().size());
-            assertTrue(unitEnrollmentRepository.countByCurricularUnitIdUnit(configuration.getIdUnit())
+            assertTrue(unitEnrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(configuration.getIdUnit())
                     >= configuration.getNumberOfStudents());
         }
     }
@@ -174,7 +174,7 @@ class DataSeederTest {
         for (int index = 25; index <= DataSeeder.STUDENT_COUNT; index++) {
             Student student = studentRepository.findByNumberStudent(DataSeeder.studentNumber(index));
             assertEquals("EGI", student.getCourse().getCodeCourse());
-            assertEquals(index <= 31, unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumber(
+            assertEquals(index <= 31, unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(
                     unitId("ES"), student.getNumberStudent()), "ES enrollment of " + student.getNumberStudent());
         }
     }

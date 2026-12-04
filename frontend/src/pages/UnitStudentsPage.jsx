@@ -1,19 +1,21 @@
 import { useState } from "react";
-import { enrollStudent, getUnitStudents, removeStudent } from "../api";
+import { enrollStudent, getInactiveUnitStudents, getUnitStudents, reactivateStudent, removeStudent } from "../api";
 import { Button, Card, CountPill, ErrorBanner, PageHeader, SectionTitle, SelectField } from "../components/ui";
 import { initials } from "../components/format";
-import { CloseIcon, InfoIcon, PlusIcon } from "../components/Icons";
+import { CloseIcon, HistoryIcon, InfoIcon, PlusIcon } from "../components/Icons";
 
 const STUDENT_NUMBER_PATTERN = /^[A-Za-z0-9]{1,20}$/;
 
 /**
  * Administrator page to associate students with a curricular unit for the group work.
+ * Removed students are not deleted: they are listed apart as inactive and can be reactivated (issue #83).
  * Temporary: students are identified only by their number until they have their own accounts.
  * `students` are the registered students, offered as suggestions for the number.
  */
 export default function UnitStudentsPage({ units, students, onNotify }) {
     const [selectedUnitId, setSelectedUnitId] = useState("");
     const [unitStudents, setUnitStudents] = useState([]);
+    const [inactiveStudents, setInactiveStudents] = useState([]);
     const [newStudentNumber, setNewStudentNumber] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [formError, setFormError] = useState("");
@@ -24,11 +26,14 @@ export default function UnitStudentsPage({ units, students, onNotify }) {
     async function handleSelectUnit(unitId) {
         setSelectedUnitId(unitId);
         setUnitStudents([]);
+        setInactiveStudents([]);
         setFormError("");
         if (!unitId) return;
         setIsLoading(true);
         try {
-            setUnitStudents(await getUnitStudents(unitId));
+            const [active, inactive] = await Promise.all([getUnitStudents(unitId), getInactiveUnitStudents(unitId)]);
+            setUnitStudents(active);
+            setInactiveStudents(inactive);
         } catch (error) {
             onNotify("error", error.message);
         } finally {
@@ -56,13 +61,27 @@ export default function UnitStudentsPage({ units, students, onNotify }) {
 
     async function handleRemove(studentNumber) {
         const confirmed = window.confirm(
-            `Remover o aluno ${studentNumber} desta UC? A resposta que tenha submetido também será eliminada.`
+            `Remover o aluno ${studentNumber} desta UC? Deixa de aparecer na plataforma, mas os dados ficam guardados ` +
+                "e pode reativá-lo mais tarde."
         );
         if (!confirmed) return;
         try {
             await removeStudent(selectedUnitId, studentNumber);
             setUnitStudents((current) => current.filter((number) => number !== studentNumber));
+            setInactiveStudents((current) => [...current, studentNumber].sort());
             onNotify("success", `Aluno ${studentNumber} removido da UC.`);
+        } catch (error) {
+            onNotify("error", error.message);
+        }
+    }
+
+    /** Reactivates a removed student: they get back their preferences and, if it still exists, their group. */
+    async function handleReactivate(studentNumber) {
+        try {
+            const saved = await reactivateStudent(selectedUnitId, studentNumber);
+            setInactiveStudents((current) => current.filter((number) => number !== saved));
+            setUnitStudents((current) => [...current, saved].sort());
+            onNotify("success", `Aluno ${saved} reativado na UC.`);
         } catch (error) {
             onNotify("error", error.message);
         }
@@ -147,6 +166,38 @@ export default function UnitStudentsPage({ units, students, onNotify }) {
                             })}
                         </ul>
                     )}
+                </Card>
+            )}
+
+            {selectedUnit && !isLoading && inactiveStudents.length > 0 && (
+                <Card className="mt-4 space-y-5">
+                    <SectionTitle
+                        title={
+                            <span className="flex items-center gap-2.5">
+                                Alunos inativos <CountPill>{inactiveStudents.length}</CountPill>
+                            </span>
+                        }
+                        description="Removidos desta UC: só o administrador os vê. Ao reativar, o aluno recupera as preferências e, se os grupos guardados ainda forem os mesmos, o seu lugar no grupo."
+                    />
+                    <ul className="overflow-hidden rounded-lg border border-line">
+                        {inactiveStudents.map((number) => {
+                            const name = namesByNumber.get(number);
+                            return (
+                                <li key={number} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
+                                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-page text-[11px] font-semibold text-muted">
+                                        {name ? initials(name) : "#"}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[13px] font-medium text-muted">{name ?? `Aluno ${number}`}</p>
+                                        <p className="mt-0.5 text-[11px] text-muted">Nº {number} · inativo</p>
+                                    </div>
+                                    <Button variant="ghost" size="sm" onClick={() => handleReactivate(number)} aria-label={`Reativar o aluno ${number}`}>
+                                        <HistoryIcon size={15} /> Reativar
+                                    </Button>
+                                </li>
+                            );
+                        })}
+                    </ul>
                 </Card>
             )}
 

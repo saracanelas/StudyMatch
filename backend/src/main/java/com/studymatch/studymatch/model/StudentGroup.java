@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 /**
  * A student in a saved {@link Group}, with the role the algorithm gave them (issue #55).
  * Roles are only used to form balanced groups: they must never be shown to students.
+ * When the student is removed from the unit, their place becomes inactive instead of being deleted (issue #83),
+ * so a reactivated student returns to the same group, with the same role.
  */
 @Entity
 @Table(name = "student_groups",
@@ -37,6 +39,10 @@ public class StudentGroup {
     // Where the role was in the student's ranking (1 = first choice); null without preferences or without a role
     private Integer preferenceRank;
 
+    // False while the student's enrollment in the unit is inactive; the place is then hidden
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean active = true;
+
     /**
      * Empty constructor required by JPA.
      */
@@ -68,4 +74,11 @@ public class StudentGroup {
     public String getRole() { return role; }
 
     public Integer getPreferenceRank() { return preferenceRank; }
+
+    public boolean isActive() { return active; }
+
+    /**
+     * Shows (true) or hides (false) the place, following the student's enrollment in the unit.
+     */
+    public void setActive(boolean active) { this.active = active; }
 }

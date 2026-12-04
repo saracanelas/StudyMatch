@@ -323,9 +323,28 @@ export async function enrollStudent(unitId, studentNumber) {
     return saved.studentNumber;
 }
 
-/** Removes a student (and their role preference) from a curricular unit. */
+/**
+ * Removes a student from a curricular unit. Nothing is deleted: the enrollment becomes inactive and the student
+ * disappears from the platform until the administrator reactivates them.
+ */
 export async function removeStudent(unitId, studentNumber) {
     await sendRequest(`/units/${unitId}/students/${encodeURIComponent(studentNumber)}`, { method: "DELETE" });
+}
+
+/** Administrator: returns the student numbers removed from a curricular unit (inactive enrollments). */
+export async function getInactiveUnitStudents(unitId) {
+    return sendRequest(`/units/${unitId}/students/inactive`);
+}
+
+/**
+ * Administrator: reactivates a student removed from a curricular unit. They get back their role preference and,
+ * if the groups saved then still exist, their place in the same group. Returns the student number.
+ */
+export async function reactivateStudent(unitId, studentNumber) {
+    const saved = await sendRequest(`/units/${unitId}/students/${encodeURIComponent(studentNumber)}/reactivate`, {
+        method: "POST",
+    });
+    return saved.studentNumber;
 }
 
 // ---------- Student area ----------

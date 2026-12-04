@@ -28,7 +28,8 @@ public class Group {
     @Column(name = "group_number", nullable = false)
     private int groupNumber;
 
-    // The mean of the members' averages when the groups were saved, rounded to two decimals (null if none had one)
+    // The mean of the members' averages when the groups were saved, rounded to two decimals (null if none had one).
+    // Kept as a record of the moment of saving: the responses recalculate it with the active members (issue #83)
     private Double gradeAverage;
 
     @Column(nullable = false)
