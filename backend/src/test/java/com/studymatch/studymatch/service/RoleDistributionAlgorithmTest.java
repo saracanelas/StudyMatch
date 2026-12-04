@@ -636,9 +636,8 @@ class RoleDistributionAlgorithmTest {
         //     free, also runs with many students;
         //   - step 3: 502 students in groups of 4 make 125 groups with 2 students left over;
         //   - step 4: 125 groups give many pairs of groups to try swaps between.
-        // If any step never ended, @Timeout fails the test after 5 seconds. SEPARATE_THREAD runs the test in
-        // another thread so JUnit can fail it on time; without it, JUnit would only report the timeout after
-        // the test finished, which an infinite loop never does
+        // If any step looped forever, @Timeout would fail the test (in a separate thread, so the test fails
+        // after 5 s instead of waiting for the loop to end)
         List<String> roles = List.of("Leader", "Developer", "Developer", "Tester");
         List<Candidate> candidates = new ArrayList<>();
         for (int i = 0; i < 502; i++) {
