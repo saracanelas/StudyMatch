@@ -2,6 +2,7 @@ import { Brand } from "./ui";
 import { cx } from "./cx";
 import {
     BellIcon,
+    BookIcon,
     BuildingIcon,
     CapIcon,
     ChevronRightIcon,
@@ -28,12 +29,16 @@ const NAV_SECTIONS = [
             { label: "Alunos das UCs", icon: ShareIcon, section: "unitStudents" },
             { label: "Docentes", icon: TeacherIcon, section: "teachers" },
             { label: "Grupos", icon: GroupsIcon, section: "groups" },
+            { label: "Grupos formados", icon: BookIcon, section: "savedGroups" },
         ],
     },
     {
         // Temporary: simulates the student area until students can log in
         title: "Área do aluno (teste)",
-        items: [{ label: "Preferências de roles", icon: BellIcon, section: "rolePreferences" }],
+        items: [
+            { label: "Preferências de roles", icon: BellIcon, section: "rolePreferences" },
+            { label: "O meu grupo", icon: UsersIcon, section: "studentGroup" },
+        ],
     },
     {
         title: "Espaço de trabalho",
@@ -88,7 +93,9 @@ const SECTION_LABELS = {
     unitStudents: "Alunos das UCs",
     teachers: "Docentes",
     groups: "Configuração de grupos",
+    savedGroups: "Grupos formados",
     rolePreferences: "Preferências de roles",
+    studentGroup: "O meu grupo",
 };
 
 /**

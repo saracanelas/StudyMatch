@@ -5,6 +5,7 @@ import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
+import com.studymatch.studymatch.repository.GroupRepository;
 import com.studymatch.studymatch.repository.RolePreferenceRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class GroupConfigurationService {
     private final RolePreferenceRepository rolePreferenceRepository;
     private final EnrollmentService enrollmentService;
     private final NotificationService notificationService;
+    private final GroupRepository groupRepository;
 
     /**
      * Receives the repositories and services used to read, save and delete group configurations.
@@ -31,12 +33,14 @@ public class GroupConfigurationService {
                                      CurricularUnitRepository curricularUnitRepository,
                                      RolePreferenceRepository rolePreferenceRepository,
                                      EnrollmentService enrollmentService,
-                                     NotificationService notificationService) {
+                                     NotificationService notificationService,
+                                     GroupRepository groupRepository) {
         this.groupConfigurationRepository = groupConfigurationRepository;
         this.curricularUnitRepository = curricularUnitRepository;
         this.rolePreferenceRepository = rolePreferenceRepository;
         this.enrollmentService = enrollmentService;
         this.notificationService = notificationService;
+        this.groupRepository = groupRepository;
     }
 
     /**
@@ -75,13 +79,14 @@ public class GroupConfigurationService {
     }
 
     /**
-     * Administrator only: deletes the configuration of a unit and every role preference submitted for it,
-     * so the teacher can create a new one.
+     * Administrator only: deletes the configuration of a unit, every role preference submitted for it and the
+     * groups saved with it (they were formed with the old roles), so the teacher can create a new one.
      */
     @Transactional
     public void deleteConfiguration(Long idUnit) {
         GroupConfiguration configuration = getConfiguration(idUnit);
         rolePreferenceRepository.deleteByGroupConfigurationIdConfiguration(configuration.getIdConfiguration());
+        groupRepository.deleteAll(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(idUnit));
         groupConfigurationRepository.delete(configuration);
     }
 
