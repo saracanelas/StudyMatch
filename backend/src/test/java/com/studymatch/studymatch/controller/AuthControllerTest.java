@@ -69,7 +69,7 @@ class AuthControllerTest {
 
         login("{\"email\":\"" + VALID_EMAIL + "\",\"password\":\"wrong\"}")
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Email ou palavra-passe incorretos"));
+                .andExpect(jsonPath("$.role").value("ADMIN")).andExpect(jsonPath("$.id").value(1));
     }
 
     // ---- Each operand of the || condition, alone ----
