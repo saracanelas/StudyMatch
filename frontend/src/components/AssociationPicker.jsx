@@ -88,7 +88,6 @@ export default function AssociationPicker({
     }
 
     // ---- edit mode ----
-        // ---- edit mode ----
     const available = items.filter((item) => !trackedIds.includes(item.id) && matches(item, query));
     const candidates = query.trim() ? available.slice(0, 6) : [];
     const tracked = trackedIds.map((id) => items.find((item) => item.id === id)).filter(Boolean);
