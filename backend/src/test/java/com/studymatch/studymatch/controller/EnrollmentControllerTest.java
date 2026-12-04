@@ -42,6 +42,36 @@ class EnrollmentControllerTest {
     }
 
     @Test
+    @DisplayName("GET /inactive returns the students removed from the unit")
+    void getInactiveStudents() throws Exception {
+        // Student "333" was removed from unit 1
+        when(service.getInactiveStudents(1L)).thenReturn(List.of("333"));
+
+        // The endpoint returns the list of numbers as JSON
+
+        mockMvc.perform(get(URL + "/inactive"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]").value("333"));
+    }
+
+    @Test
+    @DisplayName("POST /{studentNumber}/reactivate returns 200 with the student number, or the error of the service")
+    void reactivateStudent() throws Exception {
+        // "333" can be reactivated; "111" is already active, so the service refuses it with 409
+        when(service.reactivateStudent(1L, "333")).thenReturn("333");
+        when(service.reactivateStudent(1L, "111"))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "O aluno 111 já está ativo na UC SQ"));
+
+        mockMvc.perform(post(URL + "/333/reactivate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentNumber").value("333"));
+        // The error reaches the frontend as { "error": message }
+        mockMvc.perform(post(URL + "/111/reactivate"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("O aluno 111 já está ativo na UC SQ"));
+    }
+
+    @Test
     @DisplayName("POST returns 201 with the enrolled student number")
     void enrollStudent() throws Exception {
         when(service.enrollStudent(1L, "12345")).thenReturn("12345");

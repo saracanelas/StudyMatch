@@ -323,9 +323,28 @@ export async function enrollStudent(unitId, studentNumber) {
     return saved.studentNumber;
 }
 
-/** Removes a student (and their role preference) from a curricular unit. */
+/**
+ * Removes a student from a curricular unit. Nothing is deleted: the enrollment becomes inactive and the student
+ * disappears from the platform until the administrator reactivates them.
+ */
 export async function removeStudent(unitId, studentNumber) {
     await sendRequest(`/units/${unitId}/students/${encodeURIComponent(studentNumber)}`, { method: "DELETE" });
+}
+
+/** Administrator: returns the student numbers removed from a curricular unit (inactive enrollments). */
+export async function getInactiveUnitStudents(unitId) {
+    return sendRequest(`/units/${unitId}/students/inactive`);
+}
+
+/**
+ * Administrator: reactivates a student removed from a curricular unit. They get back their role preference and,
+ * if the groups saved then still exist, their place in the same group. Returns the student number.
+ */
+export async function reactivateStudent(unitId, studentNumber) {
+    const saved = await sendRequest(`/units/${unitId}/students/${encodeURIComponent(studentNumber)}/reactivate`, {
+        method: "POST",
+    });
+    return saved.studentNumber;
 }
 
 // ---------- Student area ----------
@@ -395,4 +414,32 @@ export async function submitQuiz(studentNumber, answers) {
         method: "PUT",
         body: JSON.stringify({ answers }),
     });
+}
+
+// ---------- Saved groups ----------
+/**
+ * Teacher / administrator: the saved groups of a unit, as { savedAt, groups: [{ groupNumber, gradeAverage, members }] }.
+ * Each member has { studentNumber, nameStudent, gradeAverage, role, preferenceRank }; role is null for a student
+ * left over, who has no role. `groups` is empty if the groups were not saved yet.
+ */
+export async function getSavedGroups(unitId) {
+    return sendRequest(`/units/${unitId}/groups`);
+}
+
+/** Teacher: forms the groups with the current data and saves them as the final result. Returns them. */
+export async function saveGroups(unitId) {
+    return sendRequest(`/units/${unitId}/groups`, { method: "POST" });
+}
+
+/** Administrator: deletes the saved groups of a unit, so they can be formed again. */
+export async function deleteSavedGroups(unitId) {
+    await sendRequest(`/units/${unitId}/groups`, { method: "DELETE" });
+}
+
+/**
+ * Student: their group in a unit, as { groupNumber, members: [{ studentNumber, nameStudent }] }.
+ * The response never has roles. Throws with the server message when the groups were not formed yet.
+ */
+export async function getStudentGroup(unitId, studentNumber) {
+    return sendRequest(`/units/${unitId}/groups/students/${encodeURIComponent(studentNumber)}`);
 }

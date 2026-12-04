@@ -4,7 +4,9 @@ import com.studymatch.studymatch.dto.GroupConfigurationRequest;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import com.studymatch.studymatch.model.Group;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
+import com.studymatch.studymatch.repository.GroupRepository;
 import com.studymatch.studymatch.repository.RolePreferenceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,6 +29,7 @@ class GroupConfigurationServiceTest {
     private RolePreferenceRepository preferenceRepository;
     private EnrollmentService enrollmentService;
     private NotificationService notificationService;
+    private GroupRepository groupRepository;
     private GroupConfigurationService service;
     private final CurricularUnit unit = new CurricularUnit(1L, "SQ", "Software Quality");
 
@@ -37,8 +40,9 @@ class GroupConfigurationServiceTest {
         preferenceRepository = Mockito.mock(RolePreferenceRepository.class);
         enrollmentService = Mockito.mock(EnrollmentService.class);
         notificationService = Mockito.mock(NotificationService.class);
+        groupRepository = Mockito.mock(GroupRepository.class);
         service = new GroupConfigurationService(configurationRepository, unitRepository, preferenceRepository,
-                enrollmentService, notificationService);
+                enrollmentService, notificationService, groupRepository);
         when(unitRepository.findById(1L)).thenReturn(Optional.of(unit));
     }
 
@@ -135,6 +139,19 @@ class GroupConfigurationServiceTest {
         InOrder inOrder = inOrder(preferenceRepository, configurationRepository);
         inOrder.verify(preferenceRepository).deleteByGroupConfigurationIdConfiguration(existing.getIdConfiguration());
         inOrder.verify(configurationRepository).delete(existing);
+    }
+
+    @Test
+    @DisplayName("deleteConfiguration also deletes the groups saved with the old configuration")
+    void deleteRemovesSavedGroups() {
+        GroupConfiguration existing = new GroupConfiguration(unit, 2, List.of("A", "B"));
+        List<Group> saved = List.of(new Group(unit, 1, 15.0), new Group(unit, 2, 14.0));
+        when(configurationRepository.findByCurricularUnitIdUnit(1L)).thenReturn(Optional.of(existing));
+        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(saved);
+
+        service.deleteConfiguration(1L);
+
+        verify(groupRepository).deleteAll(saved);
     }
 
     @Test

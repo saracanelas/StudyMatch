@@ -44,11 +44,29 @@ public class EnrollmentController {
     }
 
     /**
-     * DELETE /api/units/{idUnit}/students/{studentNumber} - removes the student and their answer (204), or 404.
+     * DELETE /api/units/{idUnit}/students/{studentNumber} - removes the student from the unit (204), or 404.
+     * The enrollment becomes inactive instead of being deleted, so it can be reactivated.
      */
     @DeleteMapping("/{studentNumber}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeStudent(@PathVariable Long idUnit, @PathVariable String studentNumber) {
         enrollmentService.removeStudent(idUnit, studentNumber);
+    }
+
+    /**
+     * GET /api/units/{idUnit}/students/inactive - administrator: the student numbers removed from the unit, or 404.
+     */
+    @GetMapping("/inactive")
+    public List<String> getInactiveStudents(@PathVariable Long idUnit) {
+        return enrollmentService.getInactiveStudents(idUnit);
+    }
+
+    /**
+     * POST /api/units/{idUnit}/students/{studentNumber}/reactivate - administrator: reactivates a student removed
+     * from the unit (200), or returns 400 / 404 / 409.
+     */
+    @PostMapping("/{studentNumber}/reactivate")
+    public Map<String, String> reactivateStudent(@PathVariable Long idUnit, @PathVariable String studentNumber) {
+        return Map.of("studentNumber", enrollmentService.reactivateStudent(idUnit, studentNumber));
     }
 }
