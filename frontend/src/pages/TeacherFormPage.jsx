@@ -100,6 +100,8 @@ export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
                     associatedTitle="UCs lecionadas"
                     noun={UC_NOUN}
                     emptyCatalogText="Ainda não há UCs no catálogo. Pode criar o docente e associar UCs depois."
+                    browseAvailable
+                    availableTitle="UCs disponíveis para associar"
                 />
             </section>
         </FormPage>
