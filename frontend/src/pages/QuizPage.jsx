@@ -14,7 +14,6 @@ const emptyAnswers = () => Array(QUESTION_COUNT).fill(null);
 /**
  * Cold-start quiz (onboarding) for students without academic history:
  * introduction -> one screen per question -> result with the initial profile.
- * Temporary: lives in the admin area until students have their own login, so the student number is typed in.
  */
 export default function QuizPage({ onNotify }) {
     const [studentNumber, setStudentNumber] = useState("");
@@ -154,8 +153,7 @@ function QuizIntro({ hasResult, onStart, onShowResult }) {
                 <h2 className="mt-1 text-2xl font-bold tracking-tight">Descobre o teu perfil de trabalho em grupo</h2>
             </div>
             <p className="text-[15px] leading-relaxed text-muted">
-                Como ainda não temos o teu histórico académico, vamos conhecer-te através de {QUESTION_COUNT} situações do dia a dia.
-                Em cada uma, escolhe a opção que mais se parece contigo. Não há respostas certas nem erradas.
+                Vamos conhecer a tua forma de trabalhar em grupo com {QUESTION_COUNT} perguntas com cenários do dia a dia.
             </p>
             <ul className="grid gap-2 text-sm sm:grid-cols-3">
                 <li className="rounded-lg bg-page px-4 py-3"><span className="font-semibold">{QUESTION_COUNT}</span> perguntas</li>

@@ -32,7 +32,6 @@ const NAV_SECTIONS = [
         ],
     },
     {
-        // Temporary: simulates the student area until students can log in
         title: "Área do aluno (teste)",
         items: [
             { label: "Preferências de roles", icon: BellIcon, section: "rolePreferences" },

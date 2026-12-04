@@ -308,7 +308,7 @@ export async function deleteGroupConfiguration(unitId) {
     await sendRequest(`/units/${unitId}/group-configuration`, { method: "DELETE" });
 }
 
-// ---------- Students of a curricular unit (temporary: identified by number) ----------
+// ---------- Students of a curricular unit ----------
 /** Returns the student numbers associated with a curricular unit. */
 export async function getUnitStudents(unitId) {
     return sendRequest(`/units/${unitId}/students`);

@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * Cold-start quiz of a student. Errors are turned into { "error": message } by ApiErrorHandler.
- * Temporary: the student is identified by the number in the URL until students can log in.
  */
 @RestController
 @RequestMapping("/api/students/{studentNumber}/quiz")
