@@ -2,6 +2,7 @@ import { Brand } from "./ui";
 import { cx } from "./cx";
 import {
     BellIcon,
+    BookIcon,
     BuildingIcon,
     CapIcon,
     ChevronRightIcon,
@@ -33,7 +34,10 @@ const NAV_SECTIONS = [
     {
         // Temporary: simulates the student area until students can log in
         title: "Área do aluno (teste)",
-        items: [{ label: "Preferências de roles", icon: BellIcon, section: "rolePreferences" }],
+        items: [
+            { label: "Preferências de roles", icon: BellIcon, section: "rolePreferences" },
+            { label: "Quiz inicial", icon: BookIcon, section: "quiz" },
+        ],
     },
     {
         title: "Espaço de trabalho",
@@ -89,6 +93,7 @@ const SECTION_LABELS = {
     teachers: "Docentes",
     groups: "Configuração de grupos",
     rolePreferences: "Preferências de roles",
+    quiz: "Quiz inicial",
 };
 
 /**

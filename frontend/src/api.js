@@ -379,3 +379,20 @@ export async function submitRolePreference(unitId, studentNumber, rankedRoles) {
     });
     return saved.rankedRoles;
 }
+
+// ---------- Cold-start quiz ----------
+/**
+ * Returns the initial profile of the student, { numberStudent, scores, dominantRoles, answeredQuestions, completedAt },
+ * or null if they have not answered the quiz yet (the backend answers 204). Throws if the student does not exist.
+ */
+export async function getQuizResult(studentNumber) {
+    return sendRequest(`/students/${encodeURIComponent(studentNumber)}/quiz`);
+}
+
+/** Saves the answers of the student (the profile chosen in each question, in order) and returns the initial profile. */
+export async function submitQuiz(studentNumber, answers) {
+    return sendRequest(`/students/${encodeURIComponent(studentNumber)}/quiz`, {
+        method: "PUT",
+        body: JSON.stringify({ answers }),
+    });
+}

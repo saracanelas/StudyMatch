@@ -5,6 +5,7 @@ import Toast from "./components/Toast";
 import CatalogPage from "./pages/CatalogPage";
 import CourseFormPage from "./pages/CourseFormPage";
 import GroupConfigurationPage from "./pages/GroupConfigurationPage";
+import QuizPage from "./pages/QuizPage";
 import RolePreferencePage from "./pages/RolePreferencePage";
 import UnitStudentsPage from "./pages/UnitStudentsPage";
 import StudentFormPage from "./pages/StudentFormPage";
@@ -19,7 +20,7 @@ import UnitFormPage from "./pages/UnitFormPage";
  * shows the overview pages inside the sidebar layout and opens the create / edit forms as full pages.
  */
 export default function AdminMenu({ adminEmail, onLogout }) {
-    // Open page in the sidebar: "catalog" (Cursos e UCs), "students", "teachers", "unitStudents", "groups" or "rolePreferences"
+    // Open page in the sidebar: "catalog" (Cursos e UCs), "students", "teachers", "unitStudents", "groups", "rolePreferences" or "quiz"
     const [section, setSection] = useState("catalog");
     // Open form: null, or { type: "course" | "unit" | "student"| "teacher", id } (id is null when creating)
     const [form, setForm] = useState(null);
@@ -203,6 +204,8 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                         <GroupConfigurationPage units={units} onNotify={showToast} />
                     ) : section === "rolePreferences" ? (
                         <RolePreferencePage onNotify={showToast} />
+                    ) : section === "quiz" ? (
+                        <QuizPage onNotify={showToast} />
                     ) : (
                         <StudentsPage
                             students={students}
