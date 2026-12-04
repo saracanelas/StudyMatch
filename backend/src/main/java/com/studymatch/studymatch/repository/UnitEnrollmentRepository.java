@@ -6,30 +6,33 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * The students associated with each curricular unit.
+ */
 public interface UnitEnrollmentRepository extends JpaRepository<UnitEnrollment, Long> {
 
     /**
-     * Returns the students of a curricular unit, ordered by student number.
+     * Returns the active (true) or inactive (false) students of a curricular unit, ordered by student number.
      */
-    List<UnitEnrollment> findByCurricularUnitIdUnitOrderByStudentNumber(Long idUnit);
+    List<UnitEnrollment> findByCurricularUnitIdUnitAndActiveOrderByStudentNumber(Long idUnit, boolean active);
 
     /**
-     * Returns the units a student is associated with.
+     * Returns the units a student is actively associated with.
      */
-    List<UnitEnrollment> findByStudentNumber(String studentNumber);
+    List<UnitEnrollment> findByStudentNumberAndActiveTrue(String studentNumber);
 
     /**
-     * Returns the association between a unit and a student, if any.
+     * Returns the association between a unit and a student, active or not, if any.
      */
     Optional<UnitEnrollment> findByCurricularUnitIdUnitAndStudentNumber(Long idUnit, String studentNumber);
 
     /**
-     * Returns true if the student is associated with the unit.
+     * Returns true if the student is actively associated with the unit.
      */
-    boolean existsByCurricularUnitIdUnitAndStudentNumber(Long idUnit, String studentNumber);
+    boolean existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(Long idUnit, String studentNumber);
 
     /**
-     * Returns how many students the unit has.
+     * Returns how many active students the unit has.
      */
-    long countByCurricularUnitIdUnit(Long idUnit);
+    long countByCurricularUnitIdUnitAndActiveTrue(Long idUnit);
 }

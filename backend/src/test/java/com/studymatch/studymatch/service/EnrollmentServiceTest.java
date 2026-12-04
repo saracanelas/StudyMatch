@@ -2,10 +2,12 @@ package com.studymatch.studymatch.service;
 
 import com.studymatch.studymatch.dto.CurricularUnitResponse;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.Group;
+import com.studymatch.studymatch.model.StudentGroup;
 import com.studymatch.studymatch.model.UnitEnrollment;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
-import com.studymatch.studymatch.repository.RolePreferenceRepository;
+import com.studymatch.studymatch.repository.StudentGroupRepository;
 import com.studymatch.studymatch.repository.UnitEnrollmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +28,7 @@ class EnrollmentServiceTest {
     private UnitEnrollmentRepository enrollmentRepository;
     private CurricularUnitRepository unitRepository;
     private GroupConfigurationRepository configurationRepository;
-    private RolePreferenceRepository preferenceRepository;
+    private StudentGroupRepository studentGroupRepository;
     private NotificationService notificationService;
     private EnrollmentService service;
     private final CurricularUnit unit = new CurricularUnit(1L, "SQ", "Software Quality");
@@ -36,20 +38,52 @@ class EnrollmentServiceTest {
         enrollmentRepository = Mockito.mock(UnitEnrollmentRepository.class);
         unitRepository = Mockito.mock(CurricularUnitRepository.class);
         configurationRepository = Mockito.mock(GroupConfigurationRepository.class);
-        preferenceRepository = Mockito.mock(RolePreferenceRepository.class);
+        studentGroupRepository = Mockito.mock(StudentGroupRepository.class);
         notificationService = Mockito.mock(NotificationService.class);
         service = new EnrollmentService(enrollmentRepository, unitRepository, configurationRepository,
-                preferenceRepository, notificationService);
+                studentGroupRepository, notificationService);
         when(unitRepository.findById(1L)).thenReturn(Optional.of(unit));
     }
 
+    /** An enrollment of the student in the unit that was removed, i.e. inactive. */
+    private UnitEnrollment inactive(String number) {
+        UnitEnrollment enrollment = new UnitEnrollment(unit, number);
+        enrollment.setActive(false);
+        return enrollment;
+    }
+
+    /** A saved place of the student in group 1 of the unit, active or not. */
+    private StudentGroup placeInGroup(String number, boolean active) {
+        Group group = new Group(unit, 1, 14.0);
+        group.addMember(number, 14.0, "Leader", 1);
+        StudentGroup place = group.getMembers().get(0);
+        place.setActive(active);
+        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, number))
+                .thenReturn(Optional.of(place));
+        return place;
+    }
+
     @Test
-    @DisplayName("getStudents returns the student numbers of the unit")
+    @DisplayName("getStudents returns the active student numbers of the unit")
     void getStudents() {
-        when(enrollmentRepository.findByCurricularUnitIdUnitOrderByStudentNumber(1L))
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndActiveOrderByStudentNumber(1L, true))
                 .thenReturn(List.of(new UnitEnrollment(unit, "111"), new UnitEnrollment(unit, "222")));
 
         assertEquals(List.of("111", "222"), service.getStudents(1L));
+    }
+
+    @Test
+    @DisplayName("getInactiveStudents returns the students removed from the unit, or 404 for a unit that does not exist")
+    void getInactiveStudents() {
+        // Student "333" was removed from unit 1, so the repository returns them only when asked for inactive ones
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndActiveOrderByStudentNumber(1L, false))
+                .thenReturn(List.of(inactive("333")));
+
+        // The administrator gets the removed student's number
+        assertEquals(List.of("333"), service.getInactiveStudents(1L));
+        // Unit 9 does not exist (setUp only knows unit 1), so the list cannot be asked for: 404
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(ResponseStatusException.class, () -> service.getInactiveStudents(9L)).getStatusCode());
     }
 
     @Test
@@ -81,11 +115,29 @@ class EnrollmentServiceTest {
     @Test
     @DisplayName("enrollStudent returns 409 when the student is already in the unit")
     void enrollTwice() {
-        when(enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumber(1L, "12345")).thenReturn(true);
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
+                .thenReturn(Optional.of(new UnitEnrollment(unit, "12345")));
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
                 () -> service.enrollStudent(1L, "12345"));
         assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        assertTrue(e.getReason().contains("já está associado"));
+        verify(enrollmentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("enrollStudent returns 409 for a removed student, who must be reactivated instead")
+    void enrollRemovedStudent() {
+        // Student "12345" was removed from the unit before: their enrollment still exists, inactive
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
+                .thenReturn(Optional.of(inactive("12345")));
+
+        // Associating them again is refused, with a message that tells the administrator to reactivate them,
+        // and no second enrollment is created
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.enrollStudent(1L, "12345"));
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        assertTrue(e.getReason().contains("reative"));
         verify(enrollmentRepository, never()).save(any());
     }
 
@@ -99,16 +151,92 @@ class EnrollmentServiceTest {
     }
 
     @Test
-    @DisplayName("removeStudent deletes the student's answer and the enrollment")
+    @DisplayName("removeStudent makes the enrollment and the place in the saved groups inactive, deleting nothing")
     void removeStudent() {
+        // Student "12345" is active in the unit and has a place in the saved groups
         UnitEnrollment enrollment = new UnitEnrollment(unit, "12345");
         when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
                 .thenReturn(Optional.of(enrollment));
+        StudentGroup place = placeInGroup("12345", true);
 
         service.removeStudent(1L, "12345");
 
-        verify(preferenceRepository).deleteByGroupConfigurationCurricularUnitIdUnitAndStudentNumber(1L, "12345");
-        verify(enrollmentRepository).delete(enrollment);
+        // Both become inactive, and the enrollment is kept instead of deleted
+        assertFalse(enrollment.isActive());
+        assertFalse(place.isActive());
+        verify(enrollmentRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("removeStudent also works when the groups were not saved yet")
+    void removeStudentWithoutGroups() {
+        // Student "12345" is active in the unit, but the groups were not saved, so they have no place in one
+        UnitEnrollment enrollment = new UnitEnrollment(unit, "12345");
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
+                .thenReturn(Optional.of(enrollment));
+        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
+                .thenReturn(Optional.empty());
+
+        service.removeStudent(1L, "12345");
+
+        // Only the enrollment becomes inactive, without failing for the missing place
+        assertFalse(enrollment.isActive());
+    }
+
+    @Test
+    @DisplayName("removeStudent returns 404 for a student who was already removed")
+    void removeTwice() {
+        // Student "12345" was already removed: their enrollment is inactive
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
+                .thenReturn(Optional.of(inactive("12345")));
+
+        // Removing them again is refused as if they were not in the unit
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.removeStudent(1L, "12345"));
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("reactivateStudent makes the enrollment and the place in the saved groups active again")
+    void reactivateStudent() {
+        // Student "12345" was removed after the groups were saved: enrollment and place are both inactive
+        UnitEnrollment enrollment = inactive("12345");
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
+                .thenReturn(Optional.of(enrollment));
+        StudentGroup place = placeInGroup("12345", false);
+
+        // The number is accepted with spaces around it, like in the other operations, and returned trimmed
+        assertEquals("12345", service.reactivateStudent(1L, " 12345 "));
+
+        // Both are active again, so the student is back in the same group
+        assertTrue(enrollment.isActive());
+        assertTrue(place.isActive());
+    }
+
+    @Test
+    @DisplayName("reactivateStudent returns 409 for an active student and 404 for one never associated with the unit")
+    void reactivateErrors() {
+        // "111" is still active in the unit; "999" was never associated with it
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "111"))
+                .thenReturn(Optional.of(new UnitEnrollment(unit, "111")));
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "999")).thenReturn(Optional.empty());
+
+        // There is nothing to reactivate in either case
+        assertEquals(HttpStatus.CONFLICT,
+                assertThrows(ResponseStatusException.class, () -> service.reactivateStudent(1L, "111")).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(ResponseStatusException.class, () -> service.reactivateStudent(1L, "999")).getStatusCode());
+    }
+
+    @Test
+    @DisplayName("isEnrolled and countStudents only count active enrollments")
+    void activeOnly() {
+        // The service must use the queries that ask for active enrollments only: inactive ones are not counted
+        when(enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(1L, "111")).thenReturn(true);
+        when(enrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(1L)).thenReturn(3L);
+
+        assertTrue(service.isEnrolled(1L, "111"));
+        assertEquals(3, service.countStudents(1L));
     }
 
     @Test
@@ -127,7 +255,7 @@ class EnrollmentServiceTest {
     void openUnitsOnly() {
         CurricularUnit closedUnit = new CurricularUnit(2L, "BD", "Bases de Dados");
         CurricularUnit otherOpenUnit = new CurricularUnit(3L, "AL", "Algoritmos");
-        when(enrollmentRepository.findByStudentNumber("12345")).thenReturn(List.of(
+        when(enrollmentRepository.findByStudentNumberAndActiveTrue("12345")).thenReturn(List.of(
                 new UnitEnrollment(unit, "12345"),
                 new UnitEnrollment(closedUnit, "12345"),
                 new UnitEnrollment(otherOpenUnit, "12345")));

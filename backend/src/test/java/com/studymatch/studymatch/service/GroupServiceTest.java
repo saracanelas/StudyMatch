@@ -138,6 +138,44 @@ class GroupServiceTest {
     }
 
     @Test
+    @DisplayName("getGroups hides a member removed from the unit and recalculates the average with the others")
+    void getGroupsWithoutInactiveMember() {
+        Group group = savedGroup();
+        group.getMembers().get(0).setActive(false); // Ana (16.0) was removed from the unit
+        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of(group));
+
+        SavedGroupsResponse response = service.getGroups(1L);
+
+        // The teacher only sees Bruno and Carla
+        assertEquals(List.of(new Member("2", "Bruno", 12.0, "Tester", 2), new Member("3", "Carla", 14.0, null, null)),
+                response.groups().get(0).members());
+        assertEquals(13.0, response.groups().get(0).gradeAverage()); // (12 + 14) / 2, no longer 14.0
+    }
+
+    @Test
+    @DisplayName("getStudentGroup hides a colleague removed from the unit, and a removed student is in no group")
+    void getStudentGroupWithInactiveMember() {
+        Group group = savedGroup();
+        group.getMembers().get(0).setActive(false); // Ana
+        // Bruno, still in the unit, asks for his group
+        when(enrollmentService.isEnrolled(1L, "2")).thenReturn(true);
+        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
+        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "2"))
+                .thenReturn(Optional.of(group.getMembers().get(1)));
+
+        // He sees himself and Carla, but no longer Ana
+        assertEquals(List.of(new StudentGroupResponse.Colleague("2", "Bruno"),
+                new StudentGroupResponse.Colleague("3", "Carla")), service.getStudentGroup(1L, "2").members());
+
+        // Safeguard: an inactive place is never returned, even if the enrollment were active
+        when(enrollmentService.isEnrolled(1L, "1")).thenReturn(true);
+        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "1"))
+                .thenReturn(Optional.of(group.getMembers().get(0)));
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(ResponseStatusException.class, () -> service.getStudentGroup(1L, "1")).getStatusCode());
+    }
+
+    @Test
     @DisplayName("getGroups returns an empty list when the groups were not saved yet, and 404 for a unit that does not exist")
     void getGroupsNotSaved() {
         when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of());

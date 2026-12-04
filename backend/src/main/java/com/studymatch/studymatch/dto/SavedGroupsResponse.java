@@ -19,9 +19,9 @@ public record SavedGroupsResponse(Long idUnit, LocalDateTime savedAt, List<Saved
      * One saved group.
      *
      * @param groupNumber  the group number, starting at 1
-     * @param gradeAverage the mean of the members' averages when the groups were saved
-     * @param members      the members in the order they were placed; role and preferenceRank are null for a
-     *                     student left over (issue #24), who has no role
+     * @param gradeAverage the mean of the active members' averages, from the averages saved with the groups
+     * @param members      the active members in the order they were placed; role and preferenceRank are null for a
+     *                     student left over, who has no role
      */
     public record SavedGroup(int groupNumber, Double gradeAverage, List<Member> members) {}
 }

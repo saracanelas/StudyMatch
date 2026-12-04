@@ -64,27 +64,41 @@ class GroupRepositoriesTest {
     }
 
     @Test
-    @DisplayName("deleteByGroupConfigurationCurricularUnitIdUnitAndStudentNumber removes only that student's answer")
-    void deleteOneStudentAnswer() {
-        preferenceRepository.deleteByGroupConfigurationCurricularUnitIdUnitAndStudentNumber(unit.getIdUnit(), "111");
-        em.flush();
-
-        assertEquals(1, preferenceRepository.count());
-        assertTrue(preferenceRepository.findByGroupConfigurationIdConfigurationAndStudentNumber(
-                configuration.getIdConfiguration(), "222").isPresent());
-    }
-
-    @Test
     @DisplayName("enrollments are counted per unit and a student cannot be enrolled twice")
     void enrollments() {
         enrollmentRepository.save(new UnitEnrollment(unit, "111"));
         enrollmentRepository.save(new UnitEnrollment(unit, "222"));
         em.flush();
 
-        assertEquals(2, enrollmentRepository.countByCurricularUnitIdUnit(unit.getIdUnit()));
-        assertTrue(enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumber(unit.getIdUnit(), "111"));
+        assertEquals(2, enrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(unit.getIdUnit()));
+        assertTrue(enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(unit.getIdUnit(), "111"));
         assertThrows(DataIntegrityViolationException.class,
                 () -> enrollmentRepository.saveAndFlush(new UnitEnrollment(unit, "111")));
+    }
+
+    @Test
+    @DisplayName("an inactive enrollment is only found by the queries that ask for it (issue #83)")
+    void inactiveEnrollments() {
+        // "111" is active in the unit and "222" was removed from it
+        enrollmentRepository.save(new UnitEnrollment(unit, "111"));
+        UnitEnrollment removed = new UnitEnrollment(unit, "222");
+        removed.setActive(false);
+        enrollmentRepository.save(removed);
+        em.flush();
+        em.clear();
+
+        Long idUnit = unit.getIdUnit();
+        // The queries for the platform only see "111"
+        assertEquals(1, enrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(idUnit));
+        assertFalse(enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(idUnit, "222"));
+        assertTrue(enrollmentRepository.findByStudentNumberAndActiveTrue("222").isEmpty());
+        assertEquals(List.of("111"), enrollmentRepository.findByCurricularUnitIdUnitAndActiveOrderByStudentNumber(idUnit, true)
+                .stream().map(UnitEnrollment::getStudentNumber).toList());
+        // The administrator's list of removed students only has "222"
+        assertEquals(List.of("222"), enrollmentRepository.findByCurricularUnitIdUnitAndActiveOrderByStudentNumber(idUnit, false)
+                .stream().map(UnitEnrollment::getStudentNumber).toList());
+        // Still found by the query used to remove and reactivate
+        assertFalse(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(idUnit, "222").orElseThrow().isActive());
     }
 
     // ----- Saved groups (issue #55) -----
@@ -116,6 +130,7 @@ class GroupRepositoriesTest {
         assertEquals(List.of("111", "222", "555"),
                 groups.get(0).getMembers().stream().map(m -> m.getStudentNumber()).toList());
         assertNull(groups.get(0).getMembers().get(2).getRole());
+        assertTrue(groups.get(0).getMembers().stream().allMatch(m -> m.isActive()));
         assertTrue(groupRepository.existsByCurricularUnitIdUnit(unit.getIdUnit()));
     }
 

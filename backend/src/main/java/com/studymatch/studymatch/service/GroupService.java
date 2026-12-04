@@ -23,6 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalDouble;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -30,6 +32,8 @@ import java.util.stream.Collectors;
  * Saves the groups formed by the distribution as the final result of a unit, and reads them back (issue #55).
  * While nothing is saved, the distribution changes whenever the preferences, grades or enrollments change;
  * once saved, the groups no longer change. To form them again, the administrator deletes them first.
+ * A student removed from the unit after the groups were saved keeps an inactive place (issue #83): it is hidden
+ * from the teacher and the colleagues and left out of the group average, until the student is reactivated.
  */
 @Service
 public class GroupService {
@@ -75,8 +79,8 @@ public class GroupService {
     }
 
     /**
-     * Teacher and administrator: the saved groups of a unit, with the members and their roles.
-     * If the groups were not saved yet, the list is empty.
+     * Teacher and administrator: the saved groups of a unit, with the active members, their roles and the
+     * average of the active members. If the groups were not saved yet, the list is empty.
      *
      * @throws ResponseStatusException 404 if the unit does not exist
      */
@@ -122,12 +126,13 @@ public class GroupService {
                     "Os grupos da UC " + unit.getCodeUnit() + " ainda não foram formados");
         }
         Group group = studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(idUnit, number)
+                .filter(StudentGroup::isActive)
                 .map(StudentGroup::getGroup)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "O aluno " + number + " não está em nenhum grupo da UC " + unit.getCodeUnit()));
 
         Map<String, Student> students = studentsOf(List.of(group));
-        List<Colleague> members = group.getMembers().stream()
+        List<Colleague> members = activeMembers(group).stream()
                 .map(member -> new Colleague(member.getStudentNumber(), nameOf(students, member.getStudentNumber())))
                 .toList();
         return new StudentGroupResponse(idUnit, group.getGroupNumber(), members);
@@ -145,27 +150,51 @@ public class GroupService {
     }
 
     /**
-     * Turns the saved groups into the response of the teacher, adding the names of the students.
+     * Turns the saved groups into the response of the teacher, with the active members only and the names of
+     * the students.
      */
     private SavedGroupsResponse toResponse(Long idUnit, List<Group> groups) {
         Map<String, Student> students = studentsOf(groups);
         List<SavedGroup> saved = groups.stream()
-                .map(group -> new SavedGroup(group.getGroupNumber(), group.getGradeAverage(),
-                        group.getMembers().stream()
-                                .map(member -> new Member(member.getStudentNumber(),
-                                        nameOf(students, member.getStudentNumber()), member.getGradeAverage(),
-                                        member.getRole(), member.getPreferenceRank()))
-                                .toList()))
+                .map(group -> {
+                    List<StudentGroup> members = activeMembers(group);
+                    return new SavedGroup(group.getGroupNumber(), averageOf(members),
+                            members.stream()
+                                    .map(member -> new Member(member.getStudentNumber(),
+                                            nameOf(students, member.getStudentNumber()), member.getGradeAverage(),
+                                            member.getRole(), member.getPreferenceRank()))
+                                    .toList());
+                })
                 .toList();
         return new SavedGroupsResponse(idUnit, groups.isEmpty() ? null : groups.get(0).getCreatedAt(), saved);
     }
 
     /**
-     * The Student records of every member of the given groups, by number (one query for all of them).
+     * The members of a group whose enrollment is active, in the order they were placed.
+     */
+    private static List<StudentGroup> activeMembers(Group group) {
+        return group.getMembers().stream().filter(StudentGroup::isActive).toList();
+    }
+
+    /**
+     * The mean of the members' averages (saved with the groups), rounded to two decimals like the distribution
+     * does. Members without an average are left out; null if none of them has one.
+     */
+    private static Double averageOf(List<StudentGroup> members) {
+        OptionalDouble average = members.stream()
+                .map(StudentGroup::getGradeAverage)
+                .filter(Objects::nonNull)
+                .mapToDouble(Double::doubleValue)
+                .average();
+        return average.isPresent() ? Math.round(average.getAsDouble() * 100) / 100.0 : null;
+    }
+
+    /**
+     * The Student records of every active member of the given groups, by number (one query for all of them).
      */
     private Map<String, Student> studentsOf(Collection<Group> groups) {
         List<String> numbers = groups.stream()
-                .flatMap(group -> group.getMembers().stream())
+                .flatMap(group -> activeMembers(group).stream())
                 .map(StudentGroup::getStudentNumber)
                 .toList();
         if (numbers.isEmpty()) {
