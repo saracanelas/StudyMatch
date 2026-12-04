@@ -15,7 +15,7 @@ import java.util.Map;
  * Turns errors of the group controllers into { "error": message } responses the frontend can show.
  */
 @RestControllerAdvice(assignableTypes = {GroupConfigurationController.class, RolePreferenceController.class,
-        EnrollmentController.class, StudentController.class, RoleDistributionController.class})
+        EnrollmentController.class, StudentController.class, RoleDistributionController.class, QuizController.class})
 public class ApiErrorHandler {
 
     /**
