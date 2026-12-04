@@ -29,6 +29,7 @@ const NAV_SECTIONS = [
             { label: "Alunos das UCs", icon: ShareIcon, section: "unitStudents" },
             { label: "Docentes", icon: TeacherIcon, section: "teachers" },
             { label: "Grupos", icon: GroupsIcon, section: "groups" },
+            { label: "Grupos formados", icon: BookIcon, section: "savedGroups" },
         ],
     },
     {
@@ -37,6 +38,7 @@ const NAV_SECTIONS = [
         items: [
             { label: "Preferências de roles", icon: BellIcon, section: "rolePreferences" },
             { label: "Quiz inicial", icon: BookIcon, section: "quiz" },
+            { label: "O meu grupo", icon: UsersIcon, section: "studentGroup" },
         ],
     },
     {
@@ -92,8 +94,10 @@ const SECTION_LABELS = {
     unitStudents: "Alunos das UCs",
     teachers: "Docentes",
     groups: "Configuração de grupos",
+    savedGroups: "Grupos formados",
     rolePreferences: "Preferências de roles",
     quiz: "Quiz inicial",
+    studentGroup: "O meu grupo",
 };
 
 /**

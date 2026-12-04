@@ -23,9 +23,4 @@ public interface RolePreferenceRepository extends JpaRepository<RolePreference, 
      * Deletes every preference submitted for the given group configuration.
      */
     void deleteByGroupConfigurationIdConfiguration(Long idConfiguration);
-
-    /**
-     * Deletes the preference a student submitted in the given unit, if any.
-     */
-    void deleteByGroupConfigurationCurricularUnitIdUnitAndStudentNumber(Long idUnit, String studentNumber);
 }
