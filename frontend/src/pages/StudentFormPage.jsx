@@ -118,6 +118,22 @@ export default function StudentFormPage({ student, courses, onCancel, onSaved })
                 </div>
             </section>
 
+            <section className="space-y-5">
+                <SectionTitle title="Acesso à plataforma" />
+                    <Field
+                        label="Palavra-passe"
+                        type="password"
+                        required={!isEditing}
+                        minLength={8}
+                        maxLength={72}
+                        autoComplete="new-password"
+                        placeholder={isEditing ? "Deixe em branco para manter a atual" : "Mínimo de 8 caracteres"}
+                        value={form.password}
+                        onChange={update("password")}
+                        hint="O estudante inicia sessão com o email e esta palavra-passe. É guardada cifrada e não pode ser consultada depois."
+                    />
+                </section>
+
             <Notice>
                 A média do estudante é ponderada pelos ECTS de cada UC e é atualizada sempre que uma nota é registada.
             </Notice>

@@ -1,70 +1,60 @@
 const SESSION_KEY = "studymatch.authSession";
 const LEGACY_SESSION_KEY = "studymatch.adminEmail";
 
-/**
- * Retrieves the current admin session
- */
-export function getAdminSession() {
+export const ROLES = { ADMIN: "ADMIN", TEACHER: "TEACHER", STUDENT: "STUDENT" };
+
+const HOME_PATHS = {
+    [ROLES.ADMIN]: "/admin",
+    [ROLES.TEACHER]: "/teacher",
+    [ROLES.STUDENT]: "/student",
+};
+
+export function homePathFor(role) {
+    return HOME_PATHS[role] ?? "/login";
+}
+
+function isValidSession(session) {
+    return (
+        Boolean(session) &&
+        Object.values(ROLES).includes(session.role) &&
+        session.id !== null &&
+        session.id !== undefined &&
+        typeof session.email === "string" &&
+        session.email.trim() !== ""
+    );
+}
+
+/** Retrieves the current admin session*/
+export function getSession() {
     try {
         const storedSession = sessionStorage.getItem(SESSION_KEY);
-
-        if (storedSession) {
-            const session = JSON.parse(storedSession);
-
-            return typeof session?.adminEmail === "string" &&
-                session.adminEmail.trim()
-                ? session
-                : null;
-        }
-
-        // Migrate the session from the previous version
-        const legacyEmail = sessionStorage.getItem(LEGACY_SESSION_KEY);
-
-        if (legacyEmail?.trim()) {
-            const migratedSession = {
-                adminEmail: legacyEmail.trim(),
-                authenticatedAt: null,
-            };
-
-            saveAdminSession(migratedSession.adminEmail);
-            sessionStorage.removeItem(LEGACY_SESSION_KEY);
-
-            return migratedSession;
-        }
+        if (!storedSession) return null;
+        const session = JSON.parse(storedSession);
+        return isValidSession(session) ? session : null;
     } catch {
         return null;
     }
-
-    return null;
 }
 
-/**
- * Saves the admin session after successful authentication
- */
-export function saveAdminSession(adminEmail) {
+export function saveSession(user) {
     const session = {
-        adminEmail: adminEmail.trim(),
+        role: user.role,
+        id: user.id,
+        name: user.name ?? "",
+        email: user.email.trim(),
+        studentNumber: user.studentNumber ?? null,
         authenticatedAt: new Date().toISOString(),
     };
-
     try {
-        sessionStorage.setItem(
-            SESSION_KEY,
-            JSON.stringify(session)
-        );
-
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
         sessionStorage.removeItem(LEGACY_SESSION_KEY);
     } catch {
         //The application will continue using the in-memory session
     }
-
     return session;
 }
 
-/**
- * Clears and terminates the current admin session
- */
-export function clearAdminSession() {
+export function clearSession() {
     try {
         sessionStorage.removeItem(SESSION_KEY);
         sessionStorage.removeItem(LEGACY_SESSION_KEY);

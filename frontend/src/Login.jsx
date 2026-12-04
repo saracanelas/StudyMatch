@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { loginAdmin } from "./Admin.js";
-import { Brand, Button, ErrorBanner, Field } from "./components/ui";
+import { login } from "./authApi.js"; 
+import { Brand, Button, ErrorBanner, Field } from "./components/ui.jsx";
 
 /** Administrator login page; calls `onLogin(email)` after a successful login. */
-export default function AdminLogin({ onLogin }) {
+export default function Login({ onLogin }) {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
 
@@ -16,11 +16,12 @@ export default function AdminLogin({ onLogin }) {
         setError("");
         setIsSubmitting(true);
         try {
-            await loginAdmin(email, password);
-            onLogin(email.trim());
+            const user = await login(email, password);
+            onLogin(user);
         } catch (err) {
             // Keep the form visible and show the error to the user
             setError(err.message);
+            setPassword("");
             setIsSubmitting(false);
         }
     }
@@ -34,7 +35,7 @@ export default function AdminLogin({ onLogin }) {
 
                 <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-surface p-8 shadow-[0_1px_2px_rgba(37,34,47,0.04)]">
                     <h1 className="text-2xl font-bold tracking-tight">Bem-vindo(a) de volta</h1>
-                    <p className="mt-1.5 text-sm text-muted">Inicie sessão na administração académica.</p>
+                    <p className="mt-1.5 text-sm text-muted">Inicie sessão com a sua conta de estudante, docente ou administrador.</p>
 
                     <div className="mt-7 space-y-5">
                         <Field
@@ -43,7 +44,7 @@ export default function AdminLogin({ onLogin }) {
                             value={email}
                             onChange={(event) => setEmail(event.target.value)}
                             autoComplete="email"
-                            placeholder="admin@studymatch.pt"
+                            placeholder="nome@studymatch.pt"
                             required
                         />
                         <Field

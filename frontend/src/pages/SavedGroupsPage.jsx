@@ -13,7 +13,7 @@ function formatDateTime(value) {
  * Page where the teacher saves the groups formed for a curricular unit and consults them, with the role of
  * each member. Once saved the groups are final: only the administrator can delete them so they are formed again.
  */
-export default function SavedGroupsPage({ units, onNotify }) {
+export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
     const [selectedUnitId, setSelectedUnitId] = useState("");
     const [saved, setSaved] = useState(null); // { savedAt, groups } of the selected unit
     const [isLoading, setIsLoading] = useState(false);
@@ -155,12 +155,12 @@ export default function SavedGroupsPage({ units, onNotify }) {
                             </Card>
                         ))}
                     </div>
-                    <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-xs text-muted">Ação reservada ao administrador: eliminar para formar os grupos de novo.</p>
-                        <Button variant="danger" onClick={handleDelete}>
-                            Eliminar grupos
-                        </Button>
-                    </Card>
+                    {canDelete && (
+                        <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-xs text-muted">Ação reservada ao administrador.</p>
+                                <Button variant="danger" onClick={handleDelete}>Eliminar grupos</Button>
+                        </div>
+                    )}
                 </>
             )}
 

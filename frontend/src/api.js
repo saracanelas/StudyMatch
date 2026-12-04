@@ -38,6 +38,7 @@ const studentToApi = (student) => ({
     birthday: student.birthday || null,
     enrollmentYear: Number(student.enrollmentYear),
     course: student.courseId ? { idCourse: student.courseId } : null,
+    ...(student.password ? { password: student.password } : {}),
 });
 
 /** Teacher: { id, name, email, unitIds }. */
@@ -48,11 +49,11 @@ const teacherFromApi = (teacher) => ({
     unitIds: (teacher.curricularUnits ?? []).map((unit) => unit.idUnit),
 });
 
-/** Teacher as expected by the backend, from the form data of TeacherFormPage; `unitIds` is sent only when given. */
 const teacherToApi = (teacher) => ({
     nameTeacher: teacher.name,
     emailTeacher: teacher.email,
     ...(teacher.unitIds ? { unitIds: teacher.unitIds } : {}),
+    ...(teacher.password ? { password: teacher.password } : {}),
 });
 
 /** Enrollment of a student in a unit: { id, studentId, unitId, grade, student }. */
