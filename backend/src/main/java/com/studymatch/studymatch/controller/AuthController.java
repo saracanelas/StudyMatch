@@ -1,5 +1,6 @@
 package com.studymatch.studymatch.controller;
 
+import com.studymatch.studymatch.dto.AuthResult;
 import com.studymatch.studymatch.dto.LoginRequest;
 import com.studymatch.studymatch.service.AuthService;
 
@@ -9,7 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -22,24 +25,36 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, String>> login(@Valid @RequestBody LoginRequest credentials,
+    public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest credentials,
                                                      BindingResult validation) {
         // With BindingResult, Spring does not throw on invalid fields: this method answers itself,
         // with a login-specific message instead of the generic one from ValidationErrorHandler
         if (validation.hasErrors()) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("error", "Indique o email e a palavra-passe")
-            );
+            return error(HttpStatus.BAD_REQUEST, "Indique o email e a palavra-passe");
         }
 
-        boolean authenticated = authService.login(credentials.email(), credentials.password());
+        Optional<AuthResult> authenticated = authService.login(credentials.email(), credentials.password());
 
-        if (!authenticated) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Email ou palavra-passe incorretos"));
+        if (authenticated.isEmpty()) {
+            return error(HttpStatus.UNAUTHORIZED, "Email ou palavra-passe incorretos");
         }
 
-        return ResponseEntity.ok(
-                Map.of("message", "Sessão iniciada com sucesso")
-        );
+        AuthResult user = authenticated.get();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", "Sessão iniciada com sucesso");
+        body.put("role", user.role().name());
+        body.put("id", user.id());
+        body.put("name", user.name());
+        body.put("email", user.email());
+        if (user.studentNumber() != null) {
+            body.put("studentNumber", user.studentNumber());
+        }
+        return ResponseEntity.ok(body);
+    }
+
+    private ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", message);
+        return ResponseEntity.status(status).body(body);
     }
 }

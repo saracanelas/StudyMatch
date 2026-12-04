@@ -28,6 +28,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -72,6 +73,7 @@ public class DataSeeder implements ApplicationRunner {
     static final int NO_PREFERENCE_EVERY = 5;
     /** The role most ES students put first, far more than the groups have room for. */
     static final String CONTESTED_ROLE = "Líder";
+    static final String SEED_PASSWORD = "Passwordteste123";
 
     /** A curricular unit and its group configuration: how big each group is and the role of each member. */
     private record UnitSeed(String code, String name, int ects, int groupSize, List<String> roles) {}
@@ -116,6 +118,7 @@ public class DataSeeder implements ApplicationRunner {
     private final GroupConfigurationRepository groupConfigurationRepository;
     private final RolePreferenceRepository rolePreferenceRepository;
     private final TransactionTemplate transactionTemplate;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     /**
      * Takes the repositories the data is saved through and the transaction manager that keeps the seed all-or-nothing.
@@ -180,13 +183,15 @@ public class DataSeeder implements ApplicationRunner {
     private void insertAll() {
         Map<String, CurricularUnit> units = saveUnits();
         Map<String, Course> courses = saveCourses(units);
-        saveTeachers(units);
+        String passwordHash = passwordEncoder.encode(SEED_PASSWORD);
+        saveTeachers(units, passwordHash);
+        
 
         Map<String, List<Integer>> studentsByUnit = new LinkedHashMap<>();
         UNITS.forEach(unit -> studentsByUnit.put(unit.code(), new ArrayList<>()));
         Random random = new Random(56); // fixed seed, so every run gives the same grades
         for (int index = 1; index <= STUDENT_COUNT; index++) {
-            saveStudent(index, courses, units, studentsByUnit, random);
+            saveStudent(index, courses, units, studentsByUnit, random, passwordHash);
         }
 
         for (UnitSeed unitSeed : UNITS) {
@@ -216,9 +221,10 @@ public class DataSeeder implements ApplicationRunner {
         return courses;
     }
 
-    private void saveTeachers(Map<String, CurricularUnit> units) {
+     private void saveTeachers(Map<String, CurricularUnit> units, String passwordHash) {
         for (TeacherSeed seed : TEACHERS) {
             Teacher teacher = new Teacher(null, seed.name(), seed.email());
+            teacher.setPasswordTeacher(passwordHash);
             seed.unitCodes().forEach(code -> teacher.getCurricularUnits().add(units.get(code)));
             teacherRepository.save(teacher);
         }
@@ -229,10 +235,11 @@ public class DataSeeder implements ApplicationRunner {
      * and stores the average worked out from those grades.
      */
     private void saveStudent(int index, Map<String, Course> courses, Map<String, CurricularUnit> units,
-                             Map<String, List<Integer>> studentsByUnit, Random random) {
+                             Map<String, List<Integer>> studentsByUnit, Random random, String passwordHash) {
         String number = studentNumber(index);
         Student student = new Student(null, number, studentName(index),
                 "a" + number + "@alunos.studymatch.pt", 2023 + index % 3);
+        student.setPasswordStudent(passwordHash);
         student.setBirthday(LocalDate.of(2002 + index % 4, 1 + index % 12, 1 + index % 28));
         student.setCourse(courses.get(courseCodeOf(index)));
         studentRepository.save(student);

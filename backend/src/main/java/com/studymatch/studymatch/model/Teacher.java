@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +31,10 @@ public class Teacher {
     @Size(max = 100)
     @Column(nullable = false, unique = true, length = 100)
     private String emailTeacher;
+
+    @JsonIgnore
+    @Column(length = 100)
+    private String passwordTeacher;
 
     // Curricular units taught by the teacher (a unit can have several teachers)
     @ManyToMany
@@ -77,6 +82,11 @@ public class Teacher {
         return emailTeacher;
     }
 
+    @JsonIgnore
+    public String getPasswordTeacher() { 
+        return passwordTeacher; 
+    }
+
     /**
      * Returns the curricular units taught by this teacher.
      */
@@ -96,5 +106,9 @@ public class Teacher {
      */
     public void setEmailTeacher(String emailTeacher) {
         this.emailTeacher = emailTeacher;
+    }
+
+    public void setPasswordTeacher(String passwordTeacher) { 
+        this.passwordTeacher = passwordTeacher; 
     }
 }

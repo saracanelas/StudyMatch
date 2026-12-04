@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class StudentServiceTest {
@@ -24,6 +25,7 @@ class StudentServiceTest {
     private StudentRepository studentRepository;
     private CourseRepository courseRepository;
     private StudentService service;
+    private static final String PASSWORD = "Password123";
 
     @BeforeEach
     void setUp() {
@@ -34,7 +36,7 @@ class StudentServiceTest {
     }
 
     private static StudentRequest request(String number, String email) {
-        return new StudentRequest(number, "Student " + number, email, 2024);
+        return new StudentRequest(number, "Student " + number, email, null, 2024, null, PASSWORD);
     }
 
     private static Student student(Long id, String number, String email) {
@@ -68,7 +70,7 @@ class StudentServiceTest {
         Course lei = new Course(3L, "LEI", "Computer Engineering");
         when(courseRepository.findById(3L)).thenReturn(Optional.of(lei));
         StudentRequest sent = new StudentRequest(" 2024001 ", " Ana Costa ", " Ana@StudyMatch.pt ",
-                LocalDate.of(2004, 5, 1), 2024, new StudentRequest.CourseReference(3L));
+                LocalDate.of(2004, 5, 1), 2024, new StudentRequest.CourseReference(3L), PASSWORD);
 
         Student created = service.createStudent(sent);
 
@@ -110,7 +112,7 @@ class StudentServiceTest {
     void createWithMissingCourse() {
         when(courseRepository.findById(9L)).thenReturn(Optional.empty());
         StudentRequest sent = new StudentRequest("1", "Student 1", "a@x.pt", null, 2024,
-                new StudentRequest.CourseReference(9L));
+                new StudentRequest.CourseReference(9L), PASSWORD);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.createStudent(sent));
 

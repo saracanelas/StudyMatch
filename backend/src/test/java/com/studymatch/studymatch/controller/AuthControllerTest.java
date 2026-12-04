@@ -12,9 +12,13 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import java.util.Optional;
+import com.studymatch.studymatch.dto.AuthResult;
+import com.studymatch.studymatch.model.UserRole;
 
 import java.util.stream.Stream;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -49,11 +53,11 @@ class AuthControllerTest {
     @Test
     @DisplayName("Valid credentials return 200 and call the service with the same email and password")
     void validLoginReturns200() throws Exception {
-        when(authService.login(VALID_EMAIL, VALID_PASSWORD)).thenReturn(true);
+        when(authService.login(VALID_EMAIL, VALID_PASSWORD)).thenReturn(Optional.of(new AuthResult(UserRole.ADMIN, 1L, "Admin", VALID_EMAIL)));
 
         login("{\"email\":\"" + VALID_EMAIL + "\",\"password\":\"" + VALID_PASSWORD + "\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Sessão iniciada com sucesso"));
+                .andExpect(jsonPath("$.role").value("ADMIN")).andExpect(jsonPath("$.id").value("Sessão iniciada com sucesso"));
 
         verify(authService).login(VALID_EMAIL, VALID_PASSWORD);
     }
@@ -61,7 +65,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("Well-formed but wrong credentials return 401")
     void invalidLoginReturns401() throws Exception {
-        when(authService.login(anyString(), anyString())).thenReturn(false);
+        when(authService.login(anyString(), anyString())).thenReturn(Optional.empty());
 
         login("{\"email\":\"" + VALID_EMAIL + "\",\"password\":\"wrong\"}")
                 .andExpect(status().isUnauthorized())
@@ -126,8 +130,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("Fields with spaces inside but not blank are not rejected as blank")
     void notBlankFieldsReachTheService() throws Exception {
-        when(authService.login(anyString(), anyString())).thenReturn(false);
-
+        when(authService.login(anyString(), anyString())).thenReturn(Optional.empty());
         login("{\"email\":\" a \",\"password\":\" b \"}")
                 .andExpect(status().isUnauthorized());
 

@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Size;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.LocalDate;
 
@@ -47,6 +48,10 @@ public class Student {
     @Size(max = 100)
     @Column(nullable = false, unique = true, length = 100)
     private String emailStudent;
+
+    @JsonIgnore
+    @Column(length = 100)
+    private String passwordStudent;
 
     @Past
     private LocalDate birthday;
@@ -116,6 +121,11 @@ public class Student {
         return emailStudent;
     }
 
+    @JsonIgnore
+    public String getPasswordStudent() {
+        return passwordStudent;
+    }
+    
     /**
      * Returns the student birthday, or null if unknown.
      */
@@ -190,5 +200,9 @@ public class Student {
      */
     public void setGradeAverage(Double gradeAverage) {
         this.gradeAverage = gradeAverage;
+    }
+
+     public void setPasswordStudent(String passwordStudent) {
+        this.passwordStudent = passwordStudent;
     }
 }

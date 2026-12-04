@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.List;
 
@@ -17,6 +18,7 @@ public class StudentService {
 
     private final StudentRepository studentRepository;
     private final CourseRepository courseRepository;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     /**
      * Receives the repositories used to read and save students and to look up their course.
@@ -48,8 +50,10 @@ public class StudentService {
      */
     @Transactional
     public Student createStudent(StudentRequest newStudent) {
+        String password = PasswordPolicy.validated(newStudent.password());   // 400 se faltar/curta
         Student student = new Student();
         copyFields(newStudent, student, null);
+        student.setPasswordStudent(passwordEncoder.encode(password));
         return studentRepository.save(student);
     }
 
@@ -60,8 +64,14 @@ public class StudentService {
     @Transactional
     public Student updateStudent(Long id, StudentRequest updatedStudent) {
         Student student = findStudentOrThrow(id);
+        String newPassword = PasswordPolicy.isProvided(updatedStudent.password())
+                ? PasswordPolicy.validated(updatedStudent.password())
+                : null;
         copyFields(updatedStudent, student, id);
-        return student; // saved automatically when the transaction ends
+        if (newPassword != null) {
+            student.setPasswordStudent(passwordEncoder.encode(newPassword));
+        }
+        return student;
     }
 
     /**
@@ -109,4 +119,6 @@ public class StudentService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Estudante " + id + " não encontrado"));
     }
+
+    
 }
