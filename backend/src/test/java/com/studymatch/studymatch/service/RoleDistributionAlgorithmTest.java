@@ -555,12 +555,13 @@ class RoleDistributionAlgorithmTest {
         assertTrue(worst < 1, "one unit has groups " + worst + " points apart");
     }
 
-    // ----- Issue #26: boundary conditions, balance limit and termination -----
+    // ----- Issue #26: edge cases, the 2-value limit between group averages and termination -----
 
     @Test
     @DisplayName("a single group gets every student, and a disputed role goes to the higher average")
     void singleGroup() {
-        // 4 students in groups of 4: exactly one group, and all of them want Leader first
+        // Edge case of the smallest unit: 4 students in groups of 4 form exactly one group, with no one left
+        // over. All four want Leader first, so the disputes of step 1 are decided by the average alone
         Result result = RoleDistributionAlgorithm.distribute(List.of("Leader", "Developer", "Developer", "Tester"),
                 List.of(student("1", 16.0, "Leader", "Developer", "Tester"),
                         student("2", 15.0, "Leader", "Developer", "Tester"),
@@ -569,17 +570,20 @@ class RoleDistributionAlgorithmTest {
 
         assertEquals(1, result.numberOfGroups());
         assertEquals(4, result.groups().get(0).size());
-        // Only "1" keeps Leader. Round 2: "2" gets Developer, "3" gets Tester, "4" loses Tester to "3".
-        // Round 3: "4" gets the second Developer place
+        // Round 1: only "1" (highest average) gets Leader, the only place of that role.
+        // Round 2: "2" gets a Developer place and "3" the only Tester place, which "4" loses to "3".
+        // Round 3: "4" gets the second Developer place, so a lower average ends up in a lower choice
         assertEquals(Map.of("1", "Leader", "2", "Developer", "3", "Tester", "4", "Developer"), roleOf(result));
     }
 
     @Test
     @DisplayName("groups of 3 to 5 members: in 300 sampled units the group averages differ by less than 2 values")
     void groupAveragesWithinTwoValuesInSampledUnits() {
-        // Not a proof that the limit always holds: it is checked on the 300 units of this fixed seed only (the
-        // same units on every run), of 10 to 60 students (so also small units, uneven numbers and units that get
-        // one more group), with averages spread over the whole 10 to 20 range
+        // Checks the target of the algorithm: the best and the worst group average less than 2 values apart.
+        // This is evidence, not a proof: the fixed seed makes the 300 units the same on every run, so a failure
+        // can always be reproduced. The units cover the cases that make balancing harder: 10 to 60 students
+        // (small units with few groups to swap between), numbers that do not divide by the group size (students
+        // left over, or one more group with empty places) and averages anywhere from 10 to 20
         Random random = new Random(26);
         List<List<String>> configurations = List.of(
                 List.of("A", "B", "C"),
@@ -604,11 +608,14 @@ class RoleDistributionAlgorithmTest {
     @Test
     @DisplayName("groups of 2: one unit where the 2-value limit cannot be met, and the algorithm picks the best option")
     void groupsOfTwoCanExceedTheLimit() {
-        // Known limitation: with only 2 members per group, one very high average cannot be compensated.
-        // There are only two ways of pairing the A and B students:
+        // Known limitation, which is why the test above starts at groups of 3: with only 2 members, a group
+        // has a single partner to compensate an average far from the others. Each student gets their first
+        // choice, so the A students are paired with the B students, and there are only two ways of doing it:
         //   a1 (20) + b1 (12) = 16 and a2 (10) + b2 (10) = 10 -> 6 points apart
         //   a1 (20) + b2 (10) = 15 and a2 (10) + b1 (12) = 11 -> 4 points apart
-        // Both exceed 2 values, so the limit cannot be met; the algorithm must pick the second one
+        // Both are more than 2 values apart, so the limit cannot be met by any algorithm. What is required is
+        // that the algorithm does not give up on balancing and picks the better one (4 points), which is also
+        // the best possible spread
         Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
                 student("a1", 20.0, "A", "B"), student("a2", 10.0, "A", "B"),
                 student("b1", 12.0, "B", "A"), student("b2", 10.0, "B", "A")));
@@ -622,10 +629,16 @@ class RoleDistributionAlgorithmTest {
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @DisplayName("the algorithm stops quickly with a large unit where everyone disputes the same roles")
     void stopsWithLargeUnit() {
-        // Worst case for the rounds of step 1 (every student has the same ranking, so a role is disputed in
-        // every round) and many groups for the swaps of step 4: 502 students, 125 groups and 2 left over.
-        // If any step looped forever, @Timeout would fail the test (in a separate thread, so that it also
-        // interrupts an infinite loop instead of waiting for it to end)
+        // Checks that every step ends, even with a large unit:
+        //   - step 1: every student has the same ranking, so in rounds 1 and 2 more students ask for the role
+        //     than it has places, and the ones who lose both disputes only get a role in round 3;
+        //   - one in ten students has no preferences, so the end of step 1, which gives them the places still
+        //     free, also runs with many students;
+        //   - step 3: 502 students in groups of 4 make 125 groups with 2 students left over;
+        //   - step 4: 125 groups give many pairs of groups to try swaps between.
+        // If any step never ended, @Timeout fails the test after 5 seconds. SEPARATE_THREAD runs the test in
+        // another thread so JUnit can fail it on time; without it, JUnit would only report the timeout after
+        // the test finished, which an infinite loop never does
         List<String> roles = List.of("Leader", "Developer", "Developer", "Tester");
         List<Candidate> candidates = new ArrayList<>();
         for (int i = 0; i < 502; i++) {
