@@ -5,6 +5,7 @@ import Toast from "./components/Toast";
 import CatalogPage from "./pages/CatalogPage";
 import CourseFormPage from "./pages/CourseFormPage";
 import GroupConfigurationPage from "./pages/GroupConfigurationPage";
+import QuizPage from "./pages/QuizPage";
 import RolePreferencePage from "./pages/RolePreferencePage";
 import SavedGroupsPage from "./pages/SavedGroupsPage";
 import StudentGroupPage from "./pages/StudentGroupPage";
@@ -22,7 +23,7 @@ import UnitFormPage from "./pages/UnitFormPage";
  */
 export default function AdminMenu({ adminEmail, onLogout }) {
     // Open page in the sidebar: "catalog" (Cursos e UCs), "students", "teachers", "unitStudents", "groups", "savedGroups",
-    // "rolePreferences" or "studentGroup"
+    // "rolePreferences", "studentGroup" or "quiz"
     const [section, setSection] = useState("catalog");
     // Open form: null, or { type: "course" | "unit" | "student"| "teacher", id } (id is null when creating)
     const [form, setForm] = useState(null);
@@ -208,6 +209,8 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                         <SavedGroupsPage units={units} onNotify={showToast} />
                     ) : section === "rolePreferences" ? (
                         <RolePreferencePage onNotify={showToast} />
+                    ) : section === "quiz" ? (
+                        <QuizPage onNotify={showToast} />
                     ) : section === "studentGroup" ? (
                         <StudentGroupPage />
                     ) : (

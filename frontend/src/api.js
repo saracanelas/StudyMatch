@@ -308,7 +308,7 @@ export async function deleteGroupConfiguration(unitId) {
     await sendRequest(`/units/${unitId}/group-configuration`, { method: "DELETE" });
 }
 
-// ---------- Students of a curricular unit (temporary: identified by number) ----------
+// ---------- Students of a curricular unit ----------
 /** Returns the student numbers associated with a curricular unit. */
 export async function getUnitStudents(unitId) {
     return sendRequest(`/units/${unitId}/students`);
@@ -397,6 +397,23 @@ export async function submitRolePreference(unitId, studentNumber, rankedRoles) {
         body: JSON.stringify({ rankedRoles }),
     });
     return saved.rankedRoles;
+}
+
+// ---------- Cold-start quiz ----------
+/**
+ * Returns the initial profile of the student, { numberStudent, scores, dominantRoles, answeredQuestions, completedAt },
+ * or null if they have not answered the quiz yet (the backend answers 204). Throws if the student does not exist.
+ */
+export async function getQuizResult(studentNumber) {
+    return sendRequest(`/students/${encodeURIComponent(studentNumber)}/quiz`);
+}
+
+/** Saves the answers of the student (the profile chosen in each question, in order) and returns the initial profile. */
+export async function submitQuiz(studentNumber, answers) {
+    return sendRequest(`/students/${encodeURIComponent(studentNumber)}/quiz`, {
+        method: "PUT",
+        body: JSON.stringify({ answers }),
+    });
 }
 
 // ---------- Saved groups ----------
