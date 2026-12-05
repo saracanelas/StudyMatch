@@ -653,6 +653,179 @@ class RoleDistributionAlgorithmTest {
         assertEquals(502, result.groups().stream().mapToInt(List::size).sum());
     }
 
+    // ----- Issue #26: exceeded roles, invalid input and the steps checked on their own -----
+
+    @Test
+    @DisplayName("numberOfGroups refuses a negative group size")
+    void numberOfGroupsNegativeSize() {
+        assertThrows(IllegalArgumentException.class, () -> RoleDistributionAlgorithm.numberOfGroups(4, -1));
+    }
+
+    @Test
+    @DisplayName("an exceeded role keeps the highest averages and moves the lowest to their next choices, whatever the input order")
+    void exceededRoleMovesLowestAverages() {
+        // 6 students in groups of 3 make 2 groups, so each role has 2 places. Everyone wants Leader first and
+        // Developer second, so Leader is exceeded by 4 and Developer by 2. The students are given from the
+        // lowest to the highest average, to show the order of the list does not decide who is moved
+        Result result = RoleDistributionAlgorithm.distribute(List.of("Leader", "Developer", "Tester"), List.of(
+                student("6", 11.0, "Leader", "Developer", "Tester"),
+                student("5", 12.0, "Leader", "Developer", "Tester"),
+                student("4", 14.0, "Leader", "Developer", "Tester"),
+                student("3", 15.0, "Leader", "Developer", "Tester"),
+                student("2", 16.0, "Leader", "Developer", "Tester"),
+                student("1", 18.0, "Leader", "Developer", "Tester")));
+
+        // Round 1: the 2 highest averages keep Leader. Round 2: the next 2 get Developer.
+        // Round 3: the 2 lowest averages, moved twice, get Tester
+        assertEquals(List.of("1", "2"), numbers(result.studentsByRole().get("Leader")));
+        assertEquals(List.of("3", "4"), numbers(result.studentsByRole().get("Developer")));
+        assertEquals(List.of("5", "6"), numbers(result.studentsByRole().get("Tester")));
+        // preferenceRank says how many times each student was moved (1 = never)
+        result.studentsByRole().get("Leader").forEach(a -> assertEquals(1, a.preferenceRank()));
+        result.studentsByRole().get("Developer").forEach(a -> assertEquals(2, a.preferenceRank()));
+        result.studentsByRole().get("Tester").forEach(a -> assertEquals(3, a.preferenceRank()));
+    }
+
+    @Test
+    @DisplayName("a student who ranked only a role that is already full still gets the role left over")
+    void partialRanking() {
+        // Should not happen (rankings are validated when submitted). "1" only ranked A and loses it to "2",
+        // who has the higher average. In round 2 "1" has no second choice, so they get the only role with room
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                student("1", 15.0, "A"),
+                student("2", 16.0, "A", "B")));
+
+        assertEquals(Map.of("2", "A", "1", "B"), roleOf(result));
+        assertNull(result.studentsByRole().get("B").get(0).preferenceRank()); // given, not chosen
+    }
+
+    @Test
+    @DisplayName("a missing ranking (null) counts as no preferences: that student is left over first")
+    void nullRankingIsNoPreferences() {
+        // 3 students in groups of 2: 1 group and 1 student left over. "1" has the best average, but a null
+        // ranking, so they are the one left over and the others take the roles
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                new Candidate("1", 19.0, null),
+                student("2", 14.0, "A", "B"),
+                student("3", 13.0, "A", "B")));
+
+        assertEquals(Map.of("2", "A", "3", "B"), roleOf(result));
+        assertEquals(1, result.numberOfGroups());
+        assertEquals(3, result.groups().get(0).size());
+        assertTrue(result.groups().get(0).stream()
+                .anyMatch(a -> a.candidate().studentNumber().equals("1") && a.role() == null));
+    }
+
+    @Test
+    @DisplayName("nobody submitted preferences: the roles are still filled as configured in every group")
+    void nobodySubmittedPreferences() {
+        // 8 students in groups of Leader, Developer, Developer, Tester make 2 groups: 2 Leaders, 4 Developers
+        // and 2 Testers. Every role is given (preferenceRank null) and every group keeps the configured roles
+        List<Candidate> candidates = new ArrayList<>();
+        for (int i = 1; i <= 8; i++) {
+            candidates.add(withoutPreferences(String.valueOf(i), 10.0 + i));
+        }
+        Result result = RoleDistributionAlgorithm.distribute(List.of("Leader", "Developer", "Developer", "Tester"),
+                candidates);
+
+        assertEquals(2, result.studentsByRole().get("Leader").size());
+        assertEquals(4, result.studentsByRole().get("Developer").size());
+        assertEquals(2, result.studentsByRole().get("Tester").size());
+        result.studentsByRole().values().forEach(list -> list.forEach(a -> assertNull(a.preferenceRank())));
+        for (List<Assignment> group : result.groups()) {
+            assertEquals(List.of("Developer", "Developer", "Leader", "Tester"),
+                    group.stream().map(Assignment::role).sorted().toList());
+        }
+    }
+
+    @Test
+    @DisplayName("safeguard: when nobody has an average, every student is still placed and the groups stay within size")
+    void nobodyHasAverage() {
+        // Not a supported scenario (the algorithm is used once there are grades): it only checks that the steps
+        // that compare averages (leftovers and balance) do not break. 5 students in groups of 2: 2 groups and
+        // 1 student left over
+        Result result = RoleDistributionAlgorithm.distribute(List.of("A", "B"), List.of(
+                student("1", null, "A", "B"), student("2", null, "B", "A"), student("3", null, "A", "B"),
+                student("4", null, "B", "A"), student("5", null, "A", "B")));
+
+        assertEquals(2, result.numberOfGroups());
+        assertEquals(List.of(2, 3), result.groups().stream().map(List::size).sorted().toList());
+        assertEquals(Set.of("1", "2", "3", "4", "5"), result.groups().stream().flatMap(List::stream)
+                .map(a -> a.candidate().studentNumber()).collect(Collectors.toSet()));
+        assertEquals(1, result.groups().stream().flatMap(List::stream).filter(a -> a.role() == null).count());
+    }
+
+    @Test
+    @DisplayName("the order in which the students are given does not change the groups")
+    void inputOrderDoesNotMatter() {
+        // Fixed seed: the same units on every run. Each unit is distributed twice, the second time with the
+        // students shuffled, and both results must be equal (the teacher always sees the same groups)
+        Random random = new Random(31);
+        List<List<String>> configurations = List.of(
+                List.of("Leader", "Developer", "Developer", "Tester"), List.of("A", "B", "C"));
+        for (int unit = 0; unit < 50; unit++) {
+            List<String> roles = configurations.get(random.nextInt(configurations.size()));
+            List<String> distinct = roles.stream().distinct().toList();
+            int numberOfStudents = 1 + random.nextInt(30);
+            List<Candidate> candidates = new ArrayList<>();
+            for (int i = 0; i < numberOfStudents; i++) {
+                // Repeated averages on purpose, so the ties by student number are also checked
+                candidates.add(randomStudent(random, i, distinct, 10 + random.nextInt(6)));
+            }
+            List<Candidate> shuffled = new ArrayList<>(candidates);
+            Collections.shuffle(shuffled, random);
+
+            Result first = RoleDistributionAlgorithm.distribute(roles, candidates);
+            Result second = RoleDistributionAlgorithm.distribute(roles, shuffled);
+
+            assertEquals(first.groups().stream().map(RoleDistributionAlgorithmTest::numbers).toList(),
+                    second.groups().stream().map(RoleDistributionAlgorithmTest::numbers).toList(), "unit " + unit);
+            assertEquals(roleOf(first), roleOf(second), "unit " + unit);
+        }
+    }
+
+    /**
+     * A member with a role, for the tests that call one step of the algorithm directly.
+     */
+    private static Assignment member(String number, double average, String role) {
+        return new Assignment(new Candidate(number, average, List.of()), role, null);
+    }
+
+    @Test
+    @DisplayName("step 2: an incomplete round goes to the groups with fewest members, so sizes differ by at most one")
+    void incompleteRoundGoesToSmallestGroups() {
+        // 3 groups. A fills a full round (1 -> 3). B has only 2 students: every group has 1 member, so the
+        // first 2 groups are chosen and, being an odd round, dealt 2 -> 1. C has 2 students: group 3 is now the
+        // smallest, then group 1 (lower number wins the tie with group 2), dealt 1 -> 3
+        Map<String, List<Assignment>> byRole = new LinkedHashMap<>();
+        byRole.put("A", List.of(member("a1", 18, "A"), member("a2", 15, "A"), member("a3", 12, "A")));
+        byRole.put("B", List.of(member("b1", 17, "B"), member("b2", 14, "B")));
+        byRole.put("C", List.of(member("c1", 16, "C"), member("c2", 13, "C")));
+
+        List<List<Assignment>> groups = RoleDistributionAlgorithm.dealIntoGroups(3, byRole);
+
+        assertEquals(List.of("a1", "b2", "c1"), numbers(groups.get(0)));
+        assertEquals(List.of("a2", "b1"), numbers(groups.get(1)));
+        assertEquals(List.of("a3", "c2"), numbers(groups.get(2)));
+    }
+
+    @Test
+    @DisplayName("step 4: students of different roles are never swapped, but students left over can swap with each other")
+    void balanceOnlySwapsTheSameRole() {
+        // Group 1 = 15, 15, 19 (16.33) and group 2 = 15, 13, 11 (13), 3.33 apart. Every member with a role has a
+        // different role, so none of them can move. The two students left over (no role) can swap: that gives
+        // 13.67 and 15.67, only 2 apart
+        List<List<Assignment>> groups = new ArrayList<>();
+        groups.add(new ArrayList<>(List.of(member("a", 15, "A"), member("b", 15, "B"), member("x", 19, null))));
+        groups.add(new ArrayList<>(List.of(member("c", 15, "C"), member("d", 13, "D"), member("y", 11, null))));
+
+        RoleDistributionAlgorithm.balanceGroups(groups);
+
+        assertEquals(List.of("a", "b", "y"), numbers(groups.get(0)));
+        assertEquals(List.of("c", "d", "x"), numbers(groups.get(1)));
+        assertEquals(2.0, spread(groups), 1e-9);
+    }
+
     // ----- Rules that must always hold -----
 
     @Test
