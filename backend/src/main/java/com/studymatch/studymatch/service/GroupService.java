@@ -1,6 +1,5 @@
 package com.studymatch.studymatch.service;
 
-import com.studymatch.studymatch.dto.RoleDistributionResponse;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.GroupSummary;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.Member;
 import com.studymatch.studymatch.dto.SavedGroupsResponse;
@@ -44,23 +43,31 @@ public class GroupService {
     private final StudentRepository studentRepository;
     private final RoleDistributionService roleDistributionService;
     private final EnrollmentService enrollmentService;
+    private final GroupConfigurationService groupConfigurationService;
+    private final ColdStartDistributionService coldStartDistributionService;
 
     /**
      * Receives the repositories and services used to form, save and read the groups.
      */
     public GroupService(GroupRepository groupRepository, StudentGroupRepository studentGroupRepository,
                         CurricularUnitRepository curricularUnitRepository, StudentRepository studentRepository,
-                        RoleDistributionService roleDistributionService, EnrollmentService enrollmentService) {
+                        RoleDistributionService roleDistributionService, EnrollmentService enrollmentService,
+                        GroupConfigurationService groupConfigurationService,
+                        ColdStartDistributionService coldStartDistributionService) {
         this.groupRepository = groupRepository;
         this.studentGroupRepository = studentGroupRepository;
         this.curricularUnitRepository = curricularUnitRepository;
         this.studentRepository = studentRepository;
         this.roleDistributionService = roleDistributionService;
         this.enrollmentService = enrollmentService;
+        this.groupConfigurationService = groupConfigurationService;
+        this.coldStartDistributionService = coldStartDistributionService;
     }
 
     /**
-     * Teacher: runs the distribution with the current data and saves its groups as the final result.
+     * Teacher: forms the groups with the current data and saves them as the final result. The groups come from
+     * the role distribution or, if the configuration is in cold start mode, from the quiz profiles; in that case
+     * the role saved for each member is the profile that counted for them.
      *
      * @throws ResponseStatusException 404 if the unit or its configuration does not exist, 409 if the groups
      *                                 were already saved, 400 if the unit has no students
@@ -73,8 +80,10 @@ public class GroupService {
                     "Os grupos da UC " + unit.getCodeUnit() + " já foram guardados. Para os formar de novo, "
                             + "peça ao administrador para os eliminar");
         }
-        RoleDistributionResponse distribution = roleDistributionService.getDistribution(idUnit);
-        List<Group> groups = distribution.groups().stream().map(summary -> toGroup(unit, summary)).toList();
+        List<GroupSummary> formed = groupConfigurationService.getConfiguration(idUnit).isColdStart()
+                ? coldStartDistributionService.getDistribution(idUnit).groups()
+                : roleDistributionService.getDistribution(idUnit).groups();
+        List<Group> groups = formed.stream().map(summary -> toGroup(unit, summary)).toList();
         return toResponse(idUnit, groupRepository.saveAll(groups));
     }
 

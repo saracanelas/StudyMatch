@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @DataJpaTest
 @Import({EnrollmentService.class, GroupService.class, RoleDistributionService.class,
-        GroupConfigurationService.class, NotificationService.class})
+        GroupConfigurationService.class, NotificationService.class, ColdStartDistributionService.class})
 class InactiveEnrollmentTest {
 
     @Autowired private EnrollmentService enrollmentService;
