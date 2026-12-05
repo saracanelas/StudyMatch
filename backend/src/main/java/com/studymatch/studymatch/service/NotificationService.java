@@ -28,8 +28,24 @@ public class NotificationService {
      */
     @Transactional
     public void notifyConfigurationOpened(CurricularUnit unit, Collection<String> studentNumbers) {
-        String message = "Foi aberta a configuração de grupos da UC " + unit.getCodeUnit() + " - "
-                + unit.getNameUnit() + ". Já pode ordenar as suas preferências de roles.";
+        notifyAll(unit, studentNumbers, "Foi aberta a configuração de grupos da UC " + unit.getCodeUnit() + " - "
+                + unit.getNameUnit() + ". Já pode ordenar as suas preferências de roles.");
+    }
+
+    /**
+     * Tells each of the given students that the groups of the unit will be formed in cold start mode:
+     * there are no roles to rank, the groups come from the profiles of the initial quiz.
+     */
+    @Transactional
+    public void notifyColdStartOpened(CurricularUnit unit, Collection<String> studentNumbers) {
+        notifyAll(unit, studentNumbers, "Os grupos da UC " + unit.getCodeUnit() + " - " + unit.getNameUnit()
+                + " vão ser formados a partir do quiz inicial. Se ainda não respondeu, responda ao quiz.");
+    }
+
+    /**
+     * Saves the same message, about the given unit, for each of the given students.
+     */
+    private void notifyAll(CurricularUnit unit, Collection<String> studentNumbers, String message) {
         List<Notification> notifications = studentNumbers.stream()
                 .map(studentNumber -> new Notification(studentNumber, unit, message))
                 .toList();

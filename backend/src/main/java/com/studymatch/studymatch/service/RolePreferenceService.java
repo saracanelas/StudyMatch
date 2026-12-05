@@ -38,7 +38,7 @@ public class RolePreferenceService {
      */
     @Transactional(readOnly = true)
     public List<String> getAvailableRoles(Long idUnit) {
-        return availableRoles(groupConfigurationService.getConfiguration(idUnit));
+        return availableRoles(rolesConfiguration(idUnit));
     }
 
     /**
@@ -48,7 +48,7 @@ public class RolePreferenceService {
     @Transactional(readOnly = true)
     public RolePreference getPreference(Long idUnit, String studentNumber) {
         checkEnrolled(idUnit, studentNumber);
-        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idUnit);
+        GroupConfiguration configuration = rolesConfiguration(idUnit);
         return rolePreferenceRepository
                 .findByGroupConfigurationIdConfigurationAndStudentNumber(configuration.getIdConfiguration(), studentNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -62,7 +62,7 @@ public class RolePreferenceService {
     @Transactional
     public SubmitResult submitPreference(Long idUnit, String studentNumber, List<String> rankedRoles) {
         checkEnrolled(idUnit, studentNumber);
-        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idUnit);
+        GroupConfiguration configuration = rolesConfiguration(idUnit);
         validateRanking(availableRoles(configuration), rankedRoles);
 
         return rolePreferenceRepository
@@ -80,6 +80,19 @@ public class RolePreferenceService {
      * The saved preference and whether it was created now (true) or updated (false).
      */
     public record SubmitResult(RolePreference preference, boolean created) {}
+
+    /**
+     * The group configuration of the unit (404 if it has none), refused with 409 in cold start mode:
+     * there the groups are formed from the initial quiz, so there are no roles to rank.
+     */
+    private GroupConfiguration rolesConfiguration(Long idUnit) {
+        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idUnit);
+        if (configuration.isColdStart()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Os grupos desta UC são formados a partir do quiz inicial: não há roles para ordenar");
+        }
+        return configuration;
+    }
 
     private static List<String> availableRoles(GroupConfiguration configuration) {
         return List.copyOf(new LinkedHashSet<>(configuration.getRoles()));
