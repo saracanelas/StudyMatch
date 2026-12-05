@@ -57,11 +57,17 @@ public class RoleDistributionService {
      * @param idUnit the id of the curricular unit
      * @return the roles, the groups and the students who did not submit preferences
      * @throws ResponseStatusException 404 if the unit or its group configuration does not exist,
+     *                                 409 if the configuration is in cold start mode (it has no roles),
      *                                 400 if the unit has no students
      */
     @Transactional(readOnly = true)
     public RoleDistributionResponse getDistribution(Long idUnit) {
         GroupConfiguration configuration = groupConfigurationService.getConfiguration(idUnit);
+        if (configuration.isColdStart()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A UC " + configuration.getCurricularUnit().getCodeUnit()
+                            + " forma os grupos em modo cold start, sem roles");
+        }
         List<String> studentNumbers = enrollmentService.getStudents(idUnit);
         if (studentNumbers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

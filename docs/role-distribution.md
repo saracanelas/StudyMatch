@@ -10,7 +10,8 @@ Code: `RoleDistributionAlgorithm` (the algorithm, no database) and `RoleDistribu
 (loads the data and calls it).
 
 This algorithm is meant for units where **every student already has a grade average**. In the first
-semester nobody has grades yet, and a different algorithm is used.
+semester nobody has grades yet: the teacher can then use the cold start mode, which forms the groups from
+the profiles of the initial quiz (see `docs/cold-start-groups.md`, issue #19).
 
 **For safety reasons:** a student without an average (or without a `Student` record) is not expected. If it
 happens anyway, the algorithm still works instead of failing: that student loses disputed roles to

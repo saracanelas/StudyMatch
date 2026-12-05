@@ -3,6 +3,7 @@ package com.studymatch.studymatch.service;
 import com.studymatch.studymatch.dto.GroupConfigurationRequest;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.GroupConfiguration;
+import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.model.Group;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
@@ -70,6 +71,36 @@ class GroupConfigurationServiceTest {
         service.createConfiguration(1L, new GroupConfigurationRequest(2, List.of("A", "B")));
 
         verify(notificationService).notifyConfigurationOpened(unit, List.of("111", "222", "333"));
+    }
+
+    @Test
+    @DisplayName("createConfiguration in cold start mode saves it without roles and tells the students about the quiz")
+    void createColdStart() {
+        when(enrollmentService.countStudents(1L)).thenReturn(3L);
+        when(enrollmentService.getStudents(1L)).thenReturn(List.of("111", "222", "333"));
+        when(configurationRepository.save(any(GroupConfiguration.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GroupConfiguration saved = service.createConfiguration(1L,
+                new GroupConfigurationRequest(3, null, GroupFormationMode.COLD_START));
+
+        assertEquals(GroupFormationMode.COLD_START, saved.getMode());
+        assertTrue(saved.isColdStart());
+        assertEquals(3, saved.getNumberOfStudents());
+        assertEquals(List.of(), saved.getRoles());
+        verify(notificationService).notifyColdStartOpened(unit, List.of("111", "222", "333"));
+        verify(notificationService, never()).notifyConfigurationOpened(any(), any());
+    }
+
+    @Test
+    @DisplayName("createConfiguration without a mode uses roles, as before")
+    void createWithoutModeUsesRoles() {
+        when(enrollmentService.countStudents(1L)).thenReturn(2L);
+        when(configurationRepository.save(any(GroupConfiguration.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GroupConfiguration saved = service.createConfiguration(1L, new GroupConfigurationRequest(2, List.of("A", "B")));
+
+        assertEquals(GroupFormationMode.ROLES, saved.getMode());
+        assertFalse(saved.isColdStart());
     }
 
     @Test

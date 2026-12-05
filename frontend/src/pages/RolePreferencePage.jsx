@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+    GROUP_MODES,
     getAvailableRoles,
     getNotifications,
     getOpenUnitsForStudent,
@@ -45,7 +46,7 @@ export default function RolePreferencePage({ studentNumber: loggedInNumber, onNo
     useEffect(() => {
         if (!loggedInNumber) return undefined;
         let cancelled = false;
-        Promise.all([getOpenUnitsForStudent(loggedInNumber), getNotifications(loggedInNumber)])
+        Promise.all([getOpenUnitsForStudent(loggedInNumber, GROUP_MODES.ROLES), getNotifications(loggedInNumber)])
             .then(([openUnits, studentNotifications]) => {
                 if (cancelled) return;
                 setUnits(openUnits);
@@ -68,7 +69,7 @@ export default function RolePreferencePage({ studentNumber: loggedInNumber, onNo
             return;
         }
         try {
-            const [openUnits, studentNotifications] = await Promise.all([getOpenUnitsForStudent(number), getNotifications(number)]);
+            const [openUnits, studentNotifications] = await Promise.all([getOpenUnitsForStudent(number, GROUP_MODES.ROLES), getNotifications(number)]);
             setUnits(openUnits);
             setNotifications(studentNotifications);
             setActiveStudent(number);

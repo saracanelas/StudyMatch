@@ -54,6 +54,19 @@ class RolePreferenceServiceTest {
     }
 
     @Test
+    @DisplayName("In cold start mode there are no roles: getting or submitting preferences returns 409")
+    void coldStartHasNoRoles() {
+        when(configurationService.getConfiguration(1L))
+                .thenReturn(GroupConfiguration.coldStart(new CurricularUnit(1L, "SQ", "Software Quality"), 4));
+
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> service.getAvailableRoles(1L)).getStatusCode());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> service.submitPreference(1L, "12345", List.of())).getStatusCode());
+        verify(preferenceRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("getAvailableRoles returns 404 when the unit has no configuration")
     void availableRolesWithoutConfiguration() {
         when(configurationService.getConfiguration(2L))

@@ -6,7 +6,9 @@ import com.studymatch.studymatch.dto.RoleDistributionResponse.Member;
 import com.studymatch.studymatch.dto.SavedGroupsResponse;
 import com.studymatch.studymatch.dto.StudentGroupResponse;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.dto.ColdStartDistributionResponse;
 import com.studymatch.studymatch.model.Group;
+import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.GroupRepository;
@@ -20,6 +22,7 @@ import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,6 +40,8 @@ class GroupServiceTest {
     private StudentRepository studentRepository;
     private RoleDistributionService distributionService;
     private EnrollmentService enrollmentService;
+    private GroupConfigurationService configurationService;
+    private ColdStartDistributionService coldStartService;
     private GroupService service;
 
     private final CurricularUnit unit = new CurricularUnit(1L, "SQ", "Software Quality");
@@ -49,8 +54,12 @@ class GroupServiceTest {
         studentRepository = Mockito.mock(StudentRepository.class);
         distributionService = Mockito.mock(RoleDistributionService.class);
         enrollmentService = Mockito.mock(EnrollmentService.class);
+        configurationService = Mockito.mock(GroupConfigurationService.class);
+        coldStartService = Mockito.mock(ColdStartDistributionService.class);
         service = new GroupService(groupRepository, studentGroupRepository, unitRepository, studentRepository,
-                distributionService, enrollmentService);
+                distributionService, enrollmentService, configurationService, coldStartService);
+        // By default the unit forms its groups by roles
+        when(configurationService.getConfiguration(1L)).thenReturn(new GroupConfiguration(unit, 2, List.of("Leader", "Tester")));
         when(unitRepository.findById(1L)).thenReturn(Optional.of(unit));
         when(studentRepository.findByNumberStudentIn(any())).thenReturn(List.of(
                 student("1", "Ana"), student("2", "Bruno"), student("3", "Carla")));
@@ -98,6 +107,46 @@ class GroupServiceTest {
         // The response is what was saved, with the names
         assertEquals(List.of(ana, bruno, carla), response.groups().get(0).members());
         assertNotNull(response.savedAt());
+    }
+
+    @Test
+    @DisplayName("saveGroups in cold start mode saves the groups of the quiz profiles, with the profile as role")
+    void saveGroupsColdStart() {
+        when(configurationService.getConfiguration(1L)).thenReturn(GroupConfiguration.coldStart(unit, 3));
+        Member ana = new Member("1", "Ana", null, "LEADER", null);
+        Member bruno = new Member("2", "Bruno", null, "CREATIVE", null);
+        Member carla = new Member("3", "Carla", null, null, null); // did not answer the quiz
+        when(coldStartService.getDistribution(1L)).thenReturn(new ColdStartDistributionResponse(1L, 3, 3, 1,
+                List.of("3"), List.of(new GroupSummary(1, null, List.of(ana, bruno, carla)))));
+        when(groupRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        SavedGroupsResponse response = service.saveGroups(1L);
+
+        verifyNoInteractions(distributionService);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Group>> saved = ArgumentCaptor.forClass(List.class);
+        verify(groupRepository).saveAll(saved.capture());
+        assertEquals(Arrays.asList("LEADER", "CREATIVE", null),
+                saved.getValue().get(0).getMembers().stream().map(m -> m.getRole()).toList());
+        assertEquals(List.of(ana, bruno, carla), response.groups().get(0).members());
+    }
+
+    @Test
+    @DisplayName("getStudentGroup of a cold start unit never shows the profiles")
+    void studentGroupWithoutProfiles() {
+        Group group = new Group(unit, 1, null);
+        group.addMember("1", null, "LEADER", null);
+        group.addMember("2", null, "CREATIVE", null);
+        when(enrollmentService.isEnrolled(1L, "1")).thenReturn(true);
+        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
+        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "1"))
+                .thenReturn(Optional.of(group.getMembers().get(0)));
+
+        StudentGroupResponse response = service.getStudentGroup(1L, "1");
+
+        // Colleague only has the number and the name: the response has nowhere to put a profile
+        assertEquals(List.of(new StudentGroupResponse.Colleague("1", "Ana"), new StudentGroupResponse.Colleague("2", "Bruno")),
+                response.members());
     }
 
     @Test

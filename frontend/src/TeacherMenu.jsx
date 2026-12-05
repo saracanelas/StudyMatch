@@ -53,10 +53,10 @@ export default function TeacherMenu({ user, onLogout }) {
 
                 <div className="mt-6 grid gap-4 md:grid-cols-2">
                     <ShortcutCard icon={GroupsIcon} title="Configuração de grupos"
-                        description="Defina quantos alunos tem cada grupo e a role de cada membro, para cada uma das suas UCs."
+                        description="Defina quantos alunos tem cada grupo e se são formados por roles ou pelo quiz inicial."
                         onClick={() => setSection("groups")} />
                     <ShortcutCard icon={BookIcon} title="Grupos formados"
-                        description="Forme e guarde os grupos de uma UC e consulte os alunos e a role de cada um."
+                        description="Forme e guarde os grupos de uma UC e consulte os alunos e a role ou o perfil do quiz de cada um."
                         onClick={() => setSection("savedGroups")} />
                 </div>
 

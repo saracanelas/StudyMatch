@@ -3,6 +3,7 @@ package com.studymatch.studymatch.service;
 import com.studymatch.studymatch.dto.GroupConfigurationRequest;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.GroupConfiguration;
+import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
 import com.studymatch.studymatch.repository.GroupRepository;
@@ -56,6 +57,8 @@ public class GroupConfigurationService {
 
     /**
      * Creates the (final) group configuration of a curricular unit and notifies its students.
+     * In cold start mode it has no roles, and the students are told the groups will be formed from the initial quiz
+     * instead of being asked to rank roles.
      * Refused if the unit already has one, or if the unit has fewer students than one group needs.
      */
     @Transactional
@@ -71,6 +74,12 @@ public class GroupConfigurationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A UC " + unit.getCodeUnit() + " tem " + studentsInUnit + " aluno(s) associado(s); "
                             + "não é possível formar grupos de " + request.numberOfStudents() + " alunos");
+        }
+        if (request.modeOrDefault() == GroupFormationMode.COLD_START) {
+            GroupConfiguration configuration = groupConfigurationRepository.save(
+                    GroupConfiguration.coldStart(unit, request.numberOfStudents()));
+            notificationService.notifyColdStartOpened(unit, enrollmentService.getStudents(idUnit));
+            return configuration;
         }
         GroupConfiguration configuration = groupConfigurationRepository.save(
                 new GroupConfiguration(unit, request.numberOfStudents(), request.trimmedRoles()));

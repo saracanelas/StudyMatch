@@ -142,6 +142,18 @@ class RoleDistributionServiceTest {
     }
 
     @Test
+    @DisplayName("getDistribution returns 409 when the unit forms its groups in cold start mode (no roles)")
+    void coldStartConfiguration() {
+        when(configurationService.getConfiguration(1L))
+                .thenReturn(GroupConfiguration.coldStart(new CurricularUnit(1L, "SQ", "Software Quality"), 2));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.getDistribution(1L));
+
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        verifyNoInteractions(enrollmentService);
+    }
+
+    @Test
     @DisplayName("getDistribution returns 400 when the unit has no students")
     void noStudents() {
         when(enrollmentService.getStudents(1L)).thenReturn(List.of());

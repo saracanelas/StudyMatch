@@ -3,6 +3,7 @@ package com.studymatch.studymatch.controller;
 import com.studymatch.studymatch.dto.GroupConfigurationRequest;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.GroupConfiguration;
+import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.service.GroupConfigurationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,6 +81,29 @@ class GroupConfigurationControllerTest {
                         .content("{\"numberOfStudents\":2,\"roles\":[\"Líder\",\"Programador\"]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.roles[0]").value("Líder"));
+    }
+
+    @Test
+    @DisplayName("POST in cold start mode, with only the number of students, returns 201 with the mode")
+    void createColdStartConfiguration() throws Exception {
+        when(service.createConfiguration(eq(1L), any(GroupConfigurationRequest.class)))
+                .thenReturn(GroupConfiguration.coldStart(new CurricularUnit(1L, "SQ", "Software Quality"), 4));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"numberOfStudents\":4,\"mode\":\"COLD_START\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("COLD_START"))
+                .andExpect(jsonPath("$.numberOfStudents").value(4))
+                .andExpect(jsonPath("$.roles").isEmpty())
+                .andExpect(jsonPath("$.coldStart").doesNotExist());
+        verify(service).createConfiguration(1L, new GroupConfigurationRequest(4, null, GroupFormationMode.COLD_START));
+    }
+
+    @Test
+    @DisplayName("POST in cold start mode with roles returns 400")
+    void coldStartWithRoles() throws Exception {
+        expectBadRequest("{\"numberOfStudents\":2,\"roles\":[\"A\",\"B\"],\"mode\":\"COLD_START\"}",
+                "No modo cold start os grupos não têm roles");
     }
 
     @Test

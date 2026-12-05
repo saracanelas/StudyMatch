@@ -1,6 +1,7 @@
 package com.studymatch.studymatch.controller;
 
 import com.studymatch.studymatch.dto.CurricularUnitResponse;
+import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.model.Notification;
 import com.studymatch.studymatch.service.EnrollmentService;
 import com.studymatch.studymatch.service.NotificationService;
@@ -31,10 +32,14 @@ public class StudentController {
 
     /**
      * GET /api/students/{studentNumber}/units - units of the student whose group configuration is open.
+     * With ?mode=ROLES only the units where roles can be ranked (the role preferences page); without it, every
+     * open unit, cold start included (the "my group" page).
      */
     @GetMapping("/units")
-    public List<CurricularUnitResponse> getOpenUnits(@PathVariable String studentNumber) {
-        return enrollmentService.getOpenUnits(studentNumber);
+    public List<CurricularUnitResponse> getOpenUnits(@PathVariable String studentNumber,
+                                                     @RequestParam(required = false) GroupFormationMode mode) {
+        return mode == null ? enrollmentService.getOpenUnits(studentNumber)
+                : enrollmentService.getOpenUnits(studentNumber, mode);
     }
 
     /**

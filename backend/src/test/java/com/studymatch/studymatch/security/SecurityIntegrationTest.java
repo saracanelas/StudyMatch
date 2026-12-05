@@ -66,6 +66,7 @@ class SecurityIntegrationTest {
                 Arguments.of(HttpMethod.GET, "/api/units/1/group-configuration"),
                 Arguments.of(HttpMethod.DELETE, "/api/units/1/groups"),
                 Arguments.of(HttpMethod.GET, "/api/units/1/role-distribution"),
+                Arguments.of(HttpMethod.GET, "/api/units/1/cold-start-distribution"),
                 Arguments.of(HttpMethod.GET, "/api/students/20240001/quiz"),
                 Arguments.of(HttpMethod.GET, "/api/students/20240001/notifications"),
                 Arguments.of(HttpMethod.GET, "/api/units/1/role-preferences/20240001"),
@@ -171,6 +172,29 @@ class SecurityIntegrationTest {
         mockMvc.perform(get("/api/units/1/group-configuration").with(as(TEACHER))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/units/1/groups").with(as(TEACHER))).andExpect(status().isForbidden());
         mockMvc.perform(post("/api/units/1/groups").with(as(TEACHER))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Pré-visualização cold start: o docente de outra UC e o estudante recebem 403; o admin e o docente da UC passam")
+    void coldStartDistributionAccess() throws Exception {
+        // A unit taught by a real teacher. TEACHER (id 9999) does not teach it, STUDENT is a student
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "CS1", "Cold start"));
+        Teacher teacher = new Teacher(null, "Docente Cold", "docente.cold@studymatch.pt");
+        teacher.getCurricularUnits().add(unit);
+        teacher = teacherRepository.save(teacher);
+        AuthResult unitTeacher = new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), "Docente Cold", teacher.getEmailTeacher());
+        String url = "/api/units/" + unit.getIdUnit() + "/cold-start-distribution";
+
+        // Teacher of another unit: refused by @PreAuthorize (the response shows the quiz profiles)
+        mockMvc.perform(get(url).with(as(TEACHER))).andExpect(status().isForbidden());
+        // Student: refused by the SecurityConfig rule (profiles must never reach students)
+        mockMvc.perform(get(url).with(as(STUDENT))).andExpect(status().isForbidden());
+        // Admin and the teacher of the unit pass the security checks. The unit has no configuration, so the
+        // service answers 404: what matters here is that it is neither 401 nor 403
+        mockMvc.perform(get(url).with(as(ADMIN)))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+        mockMvc.perform(get(url).with(as(unitTeacher)))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.studymatch.studymatch.service;
 import com.studymatch.studymatch.dto.CurricularUnitResponse;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.Group;
+import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.model.StudentGroup;
 import com.studymatch.studymatch.model.UnitEnrollment;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
@@ -266,5 +267,26 @@ class EnrollmentServiceTest {
         List<CurricularUnitResponse> openUnits = service.getOpenUnits("12345");
 
         assertEquals(List.of("AL", "SQ"), openUnits.stream().map(CurricularUnitResponse::codeUnit).toList());
+    }
+
+    @Test
+    @DisplayName("getOpenUnits with ROLES leaves out the cold start units, which have no roles to rank")
+    void openUnitsWithRolesOnly() {
+        // The student is in SQ (configuration by roles) and AL (cold start configuration)
+        CurricularUnit coldStartUnit = new CurricularUnit(3L, "AL", "Algoritmos");
+        when(enrollmentRepository.findByStudentNumberAndActiveTrue("12345")).thenReturn(List.of(
+                new UnitEnrollment(unit, "12345"),
+                new UnitEnrollment(coldStartUnit, "12345")));
+        when(configurationRepository.existsByCurricularUnitIdUnitAndMode(1L, GroupFormationMode.ROLES)).thenReturn(true);
+        when(configurationRepository.existsByCurricularUnitIdUnitAndMode(3L, GroupFormationMode.ROLES)).thenReturn(false);
+        when(configurationRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
+        when(configurationRepository.existsByCurricularUnitIdUnit(3L)).thenReturn(true);
+
+        // Role preferences page: only SQ, the cold start unit would only show "no roles to rank"
+        assertEquals(List.of("SQ"), service.getOpenUnits("12345", GroupFormationMode.ROLES).stream()
+                .map(CurricularUnitResponse::codeUnit).toList());
+        // "My group" page (no mode): both, so the student still sees their cold start group
+        assertEquals(List.of("AL", "SQ"), service.getOpenUnits("12345").stream()
+                .map(CurricularUnitResponse::codeUnit).toList());
     }
 }
