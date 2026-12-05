@@ -1,6 +1,26 @@
 const BASE_URL = "/api"; // Vite forwards /api to the backend (see vite.config.js)
 
-// ---------- Conversions between the backend JSON and the shapes used by the pages ----------
+// Function that handles an expired session (registered by App.jsx)
+let sessionExpiredHandler = null;
+
+/** Registers what to do when the server answers 401 (session expired or missing). */
+export function setSessionExpiredHandler(handler) {
+    sessionExpiredHandler = handler;
+}
+
+/** fetch for the API: sends the session cookie and, on 401, calls the session expired handler. */
+async function fetchApi(path, options) {
+    const response = await fetch(`${BASE_URL}${path}`, {
+        credentials: "same-origin",
+        ...options,
+    });
+    if (response.status === 401 && sessionExpiredHandler) {
+        sessionExpiredHandler();
+    }
+    return response;
+}
+
+//Conversions between the backend JSON and the shapes used by the pages
 
 /** Course: { id, name, code, unitIds }. */
 const courseFromApi = (course) => ({
@@ -67,7 +87,7 @@ const enrollmentFromApi = (enrollment) => ({
 
 /** Sends a request to the backend and returns the JSON body, throwing an Error with the server message on failure. */
 async function sendRequest(path, options) {
-    const response = await fetch(`${BASE_URL}${path}`, {
+    const response = await fetchApi(path, {
         headers: { "Content-Type": "application/json" },
         ...options,
     });
@@ -284,7 +304,7 @@ export async function unenrollStudent(enrollmentId) {
 // ---------- Group configuration ----------
 /** Returns { numberOfStudents, roles } of a curricular unit, or null if it has no configuration yet. */
 export async function getGroupConfiguration(unitId) {
-    const response = await fetch(`${BASE_URL}/units/${unitId}/group-configuration`);
+    const response = await fetchApi(`/units/${unitId}/group-configuration`);
     if (response.status === 404) {
         return null;
     }
@@ -375,7 +395,7 @@ export async function getAvailableRoles(unitId) {
 
 /** Returns the roles a student already ranked for the unit, or null if they have not submitted yet. */
 export async function getRolePreference(unitId, studentNumber) {
-    const response = await fetch(`${BASE_URL}/units/${unitId}/role-preferences/${encodeURIComponent(studentNumber)}`);
+    const response = await fetchApi(`/units/${unitId}/role-preferences/${encodeURIComponent(studentNumber)}`);
     if (response.status === 404) {
         return null;
     }

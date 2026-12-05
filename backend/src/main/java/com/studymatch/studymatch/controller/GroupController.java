@@ -5,6 +5,7 @@ import com.studymatch.studymatch.dto.StudentGroupResponse;
 import com.studymatch.studymatch.service.GroupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * The groups saved for a curricular unit (issue #55).
@@ -30,6 +31,7 @@ public class GroupController {
      * of groups if they were not saved yet), or 404 if the unit does not exist.
      */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
     public SavedGroupsResponse getGroups(@PathVariable Long idUnit) {
         return groupService.getGroups(idUnit);
     }
@@ -40,6 +42,7 @@ public class GroupController {
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
     public SavedGroupsResponse saveGroups(@PathVariable Long idUnit) {
         return groupService.saveGroups(idUnit);
     }
@@ -58,6 +61,7 @@ public class GroupController {
      * roles (200). 404 if the groups were not formed yet or the student is in none, 403 if not in the unit.
      */
     @GetMapping("/students/{studentNumber}")
+    @PreAuthorize("@access.isOwnStudentNumber(#studentNumber)")
     public StudentGroupResponse getStudentGroup(@PathVariable Long idUnit, @PathVariable String studentNumber) {
         return groupService.getStudentGroup(idUnit, studentNumber);
     }

@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import com.studymatch.studymatch.dto.CurricularUnitResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,7 @@ public class TeacherController {
      * GET /api/teachers/{id} - returns one teacher, or 404 with an error message.
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or @access.isOwnTeacherId(#id)")
     public ResponseEntity<?> getTeacherById(@PathVariable Long id) {
         try {
             return ResponseEntity.ok(teacherService.getTeacherById(id));
@@ -77,6 +79,7 @@ public class TeacherController {
      * GET /api/teachers/{id}/units - lists the curricular units taught by a teacher, or 404 with an error message.
      */
     @GetMapping("/{id}/units")
+    @PreAuthorize("hasRole('ADMIN') or @access.isOwnTeacherId(#id)")
     public ResponseEntity<?> getTeacherUnits(@PathVariable Long id) {
         try {
             List<CurricularUnitResponse> units = teacherService.getTeacherUnits(id);
