@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { getQuizResult, submitQuiz } from "../api";
 import { QUIZ_QUESTIONS, QUIZ_ROLES } from "../data/quizQuestions";
@@ -6,7 +5,6 @@ import { Button, Card, ErrorBanner, Notice, PageHeader } from "../components/ui"
 import { cx } from "../components/cx";
 import { ArrowRightIcon, CheckIcon, ChevronLeftIcon } from "../components/Icons";
 
-const STUDENT_NUMBER_PATTERN = /^[A-Za-z0-9]{1,20}$/;
 const QUESTION_COUNT = QUIZ_QUESTIONS.length;
 
 /** A new, empty set of answers: one entry per question, null until an option is chosen. */
@@ -16,27 +14,20 @@ const emptyAnswers = () => Array(QUESTION_COUNT).fill(null);
  * Cold-start quiz (onboarding) for students without academic history:
  * introduction -> one screen per question -> result with the initial profile.
  */
-export default function QuizPage({ studentNumber: loggedInNumber, onNotify }) {
-    const [studentNumber, setStudentNumber] = useState("");
-    const [activeStudent, setActiveStudent] = useState(null);
+export default function QuizPage({ studentNumber, onNotify }) {
     const [step, setStep] = useState("intro");
     const [questionIndex, setQuestionIndex] = useState(0);
     const [answers, setAnswers] = useState(emptyAnswers);
     const [result, setResult] = useState(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
-    const [isLoadingResult, setIsLoadingResult] = useState(Boolean(loggedInNumber));
+    const [isLoadingResult, setIsLoadingResult] = useState(true);
 
-    // O estudante da página: o que fez login, ou o que foi escrito (página de teste do admin).
-    const currentStudent = loggedInNumber ?? activeStudent;
-
-    // Com login, carrega o resultado guardado ao abrir a página.
+    // Loads the student's saved result when the page opens.
     useEffect(() => {
-        if (!loggedInNumber) return undefined;
-
         let cancelled = false;
 
-        getQuizResult(loggedInNumber)
+        getQuizResult(studentNumber)
             .then((savedResult) => {
                 if (cancelled) return;
                 setResult(savedResult);
@@ -52,31 +43,7 @@ export default function QuizPage({ studentNumber: loggedInNumber, onNotify }) {
         return () => {
             cancelled = true;
         };
-    }, [loggedInNumber]);
-
-    /** Loads the saved result of the typed student: shows it if there is one, otherwise opens the introduction. */
-    async function handleEnter(event) {
-        event.preventDefault();
-        setError("");
-        const number = studentNumber.trim();
-
-        if (!STUDENT_NUMBER_PATTERN.test(number)) {
-            setError("O número de aluno só pode ter letras e números (máximo 20)");
-            return;
-        }
-
-        try {
-            const savedResult = await getQuizResult(number);
-            setActiveStudent(number);
-            setResult(savedResult);
-            setAnswers(emptyAnswers());
-            setQuestionIndex(0);
-            setStep(savedResult ? "result" : "intro");
-        } catch (err) {
-            setActiveStudent(null);
-            setError(err.message);
-        }
-    }
+    }, [studentNumber]);
 
     function handleStart() {
         setAnswers(emptyAnswers());
@@ -121,10 +88,10 @@ export default function QuizPage({ studentNumber: loggedInNumber, onNotify }) {
                 (optionIndex, index) => QUIZ_QUESTIONS[index].options[optionIndex].role
             );
 
-            const saved = await submitQuiz(currentStudent, roles);
+            const saved = await submitQuiz(studentNumber, roles);
             setResult(saved);
             setStep("result");
-            onNotify("success", "Quiz submetido. O teu perfil inicial foi guardado.");
+            onNotify("success", "Quiz submetido. O seu perfil inicial foi guardado.");
         } catch (err) {
             setError(err.message);
         } finally {
@@ -136,35 +103,8 @@ export default function QuizPage({ studentNumber: loggedInNumber, onNotify }) {
         <div className="mx-auto max-w-[860px]">
             <PageHeader
                 title="Quiz inicial"
-                description={
-                    loggedInNumber
-                        ? "Descubra o seu perfil de trabalho em grupo."
-                        : "Página de teste do administrador: simula o onboarding de um aluno, identificado pelo número."
-                }
+                description="Responda ao quiz para descobrir o seu perfil de trabalho em grupo."
             />
-
-            {!loggedInNumber && (
-                <Card className="mt-6">
-                    <form onSubmit={handleEnter} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                        <label className="block flex-1">
-                            <span className="mb-2 block text-sm font-medium">Número de aluno</span>
-                            <input
-                                value={studentNumber}
-                                maxLength={20}
-                                placeholder="Ex.: 2024001"
-                                onChange={(event) => {
-                                    setStudentNumber(event.target.value);
-                                    setActiveStudent(null);
-                                }}
-                                className="h-12 w-full rounded-lg border border-line bg-field px-3.5 text-[15px] outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/15"
-                            />
-                        </label>
-                        <Button type="submit" variant="primary" size="lg">
-                            Entrar
-                        </Button>
-                    </form>
-                </Card>
-            )}
 
             <div className="mt-4">
                 <ErrorBanner message={error} />
@@ -176,7 +116,7 @@ export default function QuizPage({ studentNumber: loggedInNumber, onNotify }) {
                 </p>
             )}
 
-            {currentStudent && !isLoadingResult && (
+            {!isLoadingResult && (
                 <div className="mt-2">
                     {step === "intro" && (
                         <QuizIntro
@@ -217,12 +157,12 @@ function QuizIntro({ hasResult, onStart, onShowResult }) {
             <div>
                 <p className="text-[13px] font-medium text-brand">Antes de começar</p>
                 <h2 className="mt-1 text-2xl font-bold tracking-tight">
-                    Descobre o teu perfil de trabalho em grupo
+                    Descubra o seu perfil de trabalho em grupo
                 </h2>
             </div>
 
             <p className="text-[15px] leading-relaxed text-muted">
-                Vamos conhecer a tua forma de trabalhar em grupo com {QUESTION_COUNT} perguntas com cenários do dia a dia.
+                Vamos conhecer a sua forma de trabalhar em grupo com {QUESTION_COUNT} perguntas com cenários do dia a dia.
             </p>
 
             <ul className="grid gap-2 text-sm sm:grid-cols-3">
@@ -232,12 +172,12 @@ function QuizIntro({ hasResult, onStart, onShowResult }) {
                 <li className="rounded-lg bg-page px-4 py-3">
                     Cerca de <span className="font-semibold">5 minutos</span>
                 </li>
-                <li className="rounded-lg bg-page px-4 py-3">Podes voltar atrás</li>
+                <li className="rounded-lg bg-page px-4 py-3">Pode voltar atrás</li>
             </ul>
 
             <Notice>
-                O resultado é o teu <strong>perfil inicial</strong>: ajuda a formar grupos equilibrados enquanto não houver notas.
-                Quando tiveres notas, o perfil passa a ter em conta o teu desempenho.
+                O resultado é o seu <strong>perfil inicial</strong>: ajuda a formar grupos equilibrados enquanto não houver notas.
+                Quando tiver notas, o perfil passa a ter em conta o seu desempenho.
             </Notice>
 
             <div className="flex flex-wrap gap-2.5">
@@ -349,7 +289,7 @@ function QuizResult({ result, onRetake }) {
     return (
         <Card className="space-y-6 p-7">
             <div>
-                <p className="text-[13px] font-medium text-brand">O teu perfil inicial</p>
+                <p className="text-[13px] font-medium text-brand">O seu perfil inicial</p>
                 <h2 className="mt-1 text-2xl font-bold tracking-tight">{dominant.join(" / ")}</h2>
 
                 <div className="mt-2 space-y-1">
@@ -394,7 +334,7 @@ function QuizResult({ result, onRetake }) {
             </ul>
 
             <Notice>
-                Este perfil é usado na formação de grupos enquanto não tiveres notas.
+                Este perfil é usado na formação de grupos enquanto não tiver notas.
                 {result.completedAt && ` Respondido a ${new Date(result.completedAt).toLocaleDateString("pt-PT")}.`}
             </Notice>
 
