@@ -35,9 +35,9 @@ public class SecurityConfig {
             .logout(AbstractHttpConfigurer::disable)   // Logout is handled by AuthController
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((req, res, e) ->
-                        writeError(res, HttpStatus.UNAUTHORIZED, "Invalid or expired session. Please log in again"))
+                        writeError(res, HttpStatus.UNAUTHORIZED, "Sessão inválida ou expirada. Por favor faça login novamente."))
                 .accessDeniedHandler((req, res, e) ->
-                        writeError(res, HttpStatus.FORBIDDEN, "You do not have permission to perform this operation")))
+                        writeError(res, HttpStatus.FORBIDDEN, "Não tem permissão para fazer essa operação")))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/error").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/logout").permitAll()

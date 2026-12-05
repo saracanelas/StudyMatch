@@ -3,7 +3,6 @@ package com.studymatch.studymatch.controller;
 import com.studymatch.studymatch.dto.AuthResult;
 import com.studymatch.studymatch.dto.LoginRequest;
 import com.studymatch.studymatch.service.AuthService;
-
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,21 +10,17 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-
 import java.util.List;
 
 @RestController
@@ -41,7 +36,8 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest credentials,BindingResult validation, HttpServletRequest request,HttpServletResponse response) {
+    public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest credentials,BindingResult validation,
+         HttpServletRequest request,HttpServletResponse response) {
         // With BindingResult, Spring does not throw on invalid fields: this method answers itself,
         // with a login-specific message instead of the generic one from ValidationErrorHandler
         if (validation.hasErrors()) {
@@ -82,9 +78,9 @@ public class AuthController {
     }
 
     private void startSession(AuthResult user, HttpServletRequest request, HttpServletResponse response) {
-    // New session ID after login (protects against session fixation)
-    if (request.getSession(false) != null) {
-        request.changeSessionId();
+        // New session ID after login (protects against session fixation)
+        if (request.getSession(false) != null) {
+            request.changeSessionId();
     }
 
     Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
