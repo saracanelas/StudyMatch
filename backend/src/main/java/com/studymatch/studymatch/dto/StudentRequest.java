@@ -11,7 +11,9 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * {@code password}: required when creating; when editing, only updated if provided (null/empty keeps the current value).
+ * Data the client sends to create or update a student. It has no id nor grade average,
+ * so the client cannot control them. The course is sent as { "idCourse": 1 } or omitted.
+ *{@code password}: required when creating; when editing, only updated if provided (null/empty keeps the current value).
  */
 public record StudentRequest(
         @NotBlank @Size(max = 20) String numberStudent,

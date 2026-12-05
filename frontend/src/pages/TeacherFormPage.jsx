@@ -84,7 +84,7 @@ export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
                     hint="Único no sistema."
                 />
                 <Field
-                    label="Password"
+                    label="Palavra-passe"
                     type="password"
                     minLength={8}
                     maxLength={72}
