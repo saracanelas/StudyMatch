@@ -185,8 +185,6 @@ public class DataSeeder implements ApplicationRunner {
         Map<String, Course> courses = saveCourses(units);
         String passwordHash = passwordEncoder.encode(SEED_PASSWORD);
         saveTeachers(units, passwordHash);
-        
-
         Map<String, List<Integer>> studentsByUnit = new LinkedHashMap<>();
         UNITS.forEach(unit -> studentsByUnit.put(unit.code(), new ArrayList<>()));
         Random random = new Random(56); // fixed seed, so every run gives the same grades

@@ -9,7 +9,6 @@ const STUDENT_NUMBER_PATTERN = /^[A-Za-z0-9]{1,20}$/;
 /**
  * Page where a student sees their group in a curricular unit and who their colleagues are.
  * Roles are never shown: the endpoint used does not even send them.
- * Temporary: lives in the admin area until students have their own login, so the student number is typed in.
  */
 export default function StudentGroupPage({ studentNumber: loggedInNumber }) {
     const [studentNumber, setStudentNumber] = useState("");
@@ -83,7 +82,6 @@ export default function StudentGroupPage({ studentNumber: loggedInNumber }) {
         <div className="mx-auto max-w-[880px]">
             <PageHeader
                 title="O meu grupo"
-                description="Página temporária: simula a área do aluno até os alunos terem conta própria."
             />
 
             {!loggedInNumber && (

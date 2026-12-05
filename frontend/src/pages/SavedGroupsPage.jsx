@@ -156,10 +156,14 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
                         ))}
                     </div>
                     {canDelete && (
-                        <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-xs text-muted">Ação reservada ao administrador.</p>
-                                <Button variant="danger" onClick={handleDelete}>Eliminar grupos</Button>
-                        </div>
+                        <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-xs text-muted">
+                                Ação reservada ao administrador: eliminar para formar os grupos de novo.
+                            </p>
+                            <Button variant="danger" onClick={handleDelete}>
+                                Eliminar grupos
+                            </Button>
+                        </Card>
                     )}
                 </>
             )}

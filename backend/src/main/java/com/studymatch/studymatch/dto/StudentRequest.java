@@ -11,8 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * ... (o teu comentário atual) ...
- * {@code password}: obrigatória ao criar; ao editar, só muda se for enviada (null/vazia mantém a atual).
+ * {@code password}: required when creating; when editing, only updated if provided (null/empty keeps the current value).
  */
 public record StudentRequest(
         @NotBlank @Size(max = 20) String numberStudent,

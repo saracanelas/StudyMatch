@@ -24,7 +24,6 @@ function moveItem(list, from, to) {
 /**
  * Questionnaire where a student orders the roles of an assignment from most to least wanted.
  * The student only sees the units they belong to whose group configuration is open, and their notifications.
- * Temporary: lives in the admin area until students have their own login, so the student number is typed in.
  */
 export default function RolePreferencePage({ studentNumber: loggedInNumber, onNotify }) {
     const [studentNumber, setStudentNumber] = useState("");
@@ -150,7 +149,6 @@ export default function RolePreferencePage({ studentNumber: loggedInNumber, onNo
         <div className="mx-auto max-w-[1180px]">
             <PageHeader
                 title="Preferências de roles"
-                description="Página temporária: simula o questionário do aluno até os alunos terem conta própria."
             />
 
             {!loggedInNumber && (

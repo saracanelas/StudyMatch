@@ -86,11 +86,14 @@ export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
                 <Field
                     label="Password"
                     type="password"
+                    minLength={8}
+                    maxLength={72}
+                    autoComplete="new-password"
                     required={!isEditing}
-                    placeholder="Introduza a password"
+                    placeholder="Introduza a palavra-passe"
                     value={form.password}
                     onChange={update("password")}
-                    hint="O docente inicia sessão com esta password. Deixe vazio para manter a atual."
+                    hint="O docente inicia sessão com esta palavra-passe. Deixe vazio para manter a atual."
                 />
             </section>
 

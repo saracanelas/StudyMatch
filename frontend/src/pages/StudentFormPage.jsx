@@ -16,6 +16,7 @@ export default function StudentFormPage({ student, courses, onCancel, onSaved })
         birthday: student?.birthday ?? "",
         enrollmentYear: student?.enrollmentYear ?? CURRENT_YEAR,
         courseId: student?.courseId ?? "",
+        password: "",
     });
     const [errorMessage, setErrorMessage] = useState("");
     const [isSaving, setIsSaving] = useState(false);

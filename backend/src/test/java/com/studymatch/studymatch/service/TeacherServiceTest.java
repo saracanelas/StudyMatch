@@ -84,7 +84,7 @@ class TeacherServiceTest {
     @Test
     @DisplayName("createTeacher trims the data, lowercases the e-mail and starts without id")
     void createTeacher() {
-        TeacherResponse created = service.createTeacher(request(" Rui Silva ", " Rui@StudyMatch.pt"));
+        TeacherResponse created = service.createTeacher(request(" Rui Silva ", " Rui@StudyMatch.pt "));
 
         assertNull(created.idTeacher());
         assertEquals("Rui Silva", created.nameTeacher());
