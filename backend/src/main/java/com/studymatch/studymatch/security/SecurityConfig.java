@@ -11,8 +11,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
 import java.io.IOException;
 
@@ -88,7 +88,7 @@ public class SecurityConfig {
      */
     @Bean
     UserDetailsService userDetailsService() {
-        return username -> { throw new UsernameNotFoundException("Login is handled by AuthController"); };
+        return new InMemoryUserDetailsManager();
     }
 
     private static void writeError(HttpServletResponse response, HttpStatus status, String message) throws IOException {
