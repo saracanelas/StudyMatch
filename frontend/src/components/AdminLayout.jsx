@@ -36,7 +36,6 @@ const NAV_SECTIONS = [
         title: "Área do aluno (teste)",
         items: [
             { label: "Preferências de roles", icon: BellIcon, section: "rolePreferences" },
-            { label: "Quiz inicial", icon: BookIcon, section: "quiz" },
             { label: "O meu grupo", icon: UsersIcon, section: "studentGroup" },
         ],
     },
@@ -95,7 +94,6 @@ const SECTION_LABELS = {
     groups: "Configuração de grupos",
     savedGroups: "Grupos formados",
     rolePreferences: "Preferências de roles",
-    quiz: "Quiz inicial",
     studentGroup: "O meu grupo",
 };
 
