@@ -282,7 +282,19 @@ export async function unenrollStudent(enrollmentId) {
 
 
 // ---------- Group configuration ----------
-/** Returns { numberOfStudents, roles } of a curricular unit, or null if it has no configuration yet. */
+/** Modes of a group configuration, as the backend names them (GroupFormationMode). */
+export const GROUP_MODES = { ROLES: "ROLES", COLD_START: "COLD_START" };
+
+/** Keeps only what the pages use of a configuration; mode is ROLES for configurations made before cold start. */
+function toConfiguration(configuration) {
+    return {
+        mode: configuration.mode ?? GROUP_MODES.ROLES,
+        numberOfStudents: configuration.numberOfStudents,
+        roles: configuration.roles ?? [],
+    };
+}
+
+/** Returns { mode, numberOfStudents, roles } of a curricular unit, or null if it has no configuration yet. */
 export async function getGroupConfiguration(unitId) {
     const response = await fetch(`${BASE_URL}/units/${unitId}/group-configuration`);
     if (response.status === 404) {
@@ -291,17 +303,33 @@ export async function getGroupConfiguration(unitId) {
     if (!response.ok) {
         throw new Error(`Erro ${response.status} ao carregar a configuração de grupos`);
     }
-    const configuration = await response.json();
-    return { numberOfStudents: configuration.numberOfStudents, roles: configuration.roles };
+    return toConfiguration(await response.json());
 }
 
-/** Creates the group configuration of a curricular unit and returns it. Once created it is final. */
+/**
+ * Creates the group configuration of a curricular unit and returns it. Once created it is final.
+ * In cold start mode only the number of students is sent, without roles.
+ */
 export async function createGroupConfiguration(unitId, configuration) {
+    const isColdStart = configuration.mode === GROUP_MODES.COLD_START;
     const savedConfiguration = await sendRequest(`/units/${unitId}/group-configuration`, {
         method: "POST",
-        body: JSON.stringify({ numberOfStudents: configuration.numberOfStudents, roles: configuration.roles }),
+        body: JSON.stringify({
+            numberOfStudents: configuration.numberOfStudents,
+            mode: configuration.mode ?? GROUP_MODES.ROLES,
+            ...(isColdStart ? {} : { roles: configuration.roles }),
+        }),
     });
-    return { numberOfStudents: savedConfiguration.numberOfStudents, roles: savedConfiguration.roles };
+    return toConfiguration(savedConfiguration);
+}
+
+/**
+ * Teacher / administrator: the groups of a cold start unit formed from the quiz profiles, without saving them, as
+ * { numberOfGroups, studentsWithoutQuiz, groups: [{ groupNumber, members }] }. The role of each member is their
+ * profile (a QUIZ_ROLES key), or null if they did not answer the quiz.
+ */
+export async function getColdStartDistribution(unitId) {
+    return sendRequest(`/units/${unitId}/cold-start-distribution`);
 }
 
 /** Administrator: deletes the group configuration of a unit and every student answer associated with it. */

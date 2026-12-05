@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { deleteSavedGroups, getSavedGroups, saveGroups } from "../api";
+import { GROUP_MODES, deleteSavedGroups, getColdStartDistribution, getGroupConfiguration, getSavedGroups, saveGroups } from "../api";
+import { QUIZ_ROLES } from "../data/quizQuestions";
 import { Button, Card, CountPill, ErrorBanner, Notice, PageHeader, SectionTitle, SelectField } from "../components/ui";
 import { formatGrade } from "../components/format";
-import { CheckIcon, GroupsIcon, InfoIcon } from "../components/Icons";
+import { BookIcon, CheckIcon, GroupsIcon, InfoIcon } from "../components/Icons";
 
 /** "3 de dezembro de 2026, 10:00" */
 function formatDateTime(value) {
@@ -10,28 +11,102 @@ function formatDateTime(value) {
 }
 
 /**
- * Page where the teacher saves the groups formed for a curricular unit and consults them, with the role of
- * each member. Once saved the groups are final: only the administrator can delete them so they are formed again.
+ * One group with its members. With roles: the role of each member, the preference rank and the averages.
+ * In cold start mode: the quiz profile of each member instead, without averages (there are no grades).
+ */
+function GroupCard({ group, isColdStart }) {
+    return (
+        <Card className="space-y-3">
+            <h2 className="flex items-center gap-2.5 text-base font-semibold">
+                <GroupsIcon size={17} className="text-brand" /> Grupo {group.groupNumber}
+                {!isColdStart && <CountPill tone="brand">média {formatGrade(group.gradeAverage)}</CountPill>}
+                {isColdStart && <CountPill>{group.members.length} alunos</CountPill>}
+            </h2>
+            <table className="w-full text-sm">
+                <thead>
+                    <tr className="border-b border-line text-left text-xs text-muted">
+                        <th className="py-2 font-medium">Aluno</th>
+                        <th className="py-2 font-medium">{isColdStart ? "Perfil do quiz" : "Role"}</th>
+                        {!isColdStart && <th className="py-2 text-right font-medium">Média</th>}
+                    </tr>
+                </thead>
+                <tbody>
+                    {group.members.map((member) => (
+                        <tr key={member.studentNumber} className="border-b border-line last:border-b-0">
+                            <td className="py-2">
+                                <span className="font-medium">{member.nameStudent ?? "—"}</span>
+                                <span className="ml-2 text-xs text-muted">{member.studentNumber}</span>
+                            </td>
+                            <td className="py-2">
+                                {isColdStart ? (
+                                    member.role ? (
+                                        QUIZ_ROLES[member.role]?.label ?? member.role
+                                    ) : (
+                                        <span className="italic text-muted">sem quiz</span>
+                                    )
+                                ) : (
+                                    <>
+                                        {member.role ?? <span className="italic text-muted">sem role</span>}
+                                        {member.preferenceRank && (
+                                            <span className="ml-2 text-xs text-muted">({member.preferenceRank}.ª escolha)</span>
+                                        )}
+                                    </>
+                                )}
+                            </td>
+                            {!isColdStart && <td className="py-2 text-right tabular-nums">{formatGrade(member.gradeAverage)}</td>}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </Card>
+    );
+}
+
+/**
+ * Page where the teacher forms and saves the groups of a curricular unit and consults them. With roles it shows the
+ * role of each member; in cold start mode it shows first a preview of the groups formed from the quiz profiles, and
+ * then the profile of each member. Once saved the groups are final: only the administrator can delete them so they
+ * are formed again.
  */
 export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
     const [selectedUnitId, setSelectedUnitId] = useState("");
     const [saved, setSaved] = useState(null); // { savedAt, groups } of the selected unit
+    const [configuration, setConfiguration] = useState(null); // { mode, ... }, or null without configuration
+    const [preview, setPreview] = useState(null); // cold start groups not saved yet
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState("");
 
     const selectedUnit = units.find((unit) => String(unit.id) === String(selectedUnitId));
     const hasGroups = saved && saved.groups.length > 0;
+    const isColdStart = configuration?.mode === GROUP_MODES.COLD_START;
 
-    /** Selects a unit and loads its saved groups. */
+    /** Loads the cold start preview; shows the error (e.g. no students) without hiding the rest of the page. */
+    async function loadPreview(unitId) {
+        try {
+            setPreview(await getColdStartDistribution(unitId));
+        } catch (err) {
+            setPreview(null);
+            setError(err.message);
+        }
+    }
+
+    /** Selects a unit and loads its configuration and saved groups (and, in cold start, the preview). */
     async function handleSelectUnit(unitId) {
         setSelectedUnitId(unitId);
         setSaved(null);
+        setConfiguration(null);
+        setPreview(null);
         setError("");
         if (!unitId) return;
         setIsLoading(true);
         try {
-            setSaved(await getSavedGroups(unitId));
+            const [savedGroups, unitConfiguration] = await Promise.all([getSavedGroups(unitId), getGroupConfiguration(unitId)]);
+            setSaved(savedGroups);
+            setConfiguration(unitConfiguration);
+            if (unitConfiguration?.mode === GROUP_MODES.COLD_START && savedGroups.groups.length === 0) {
+                await loadPreview(unitId);
+            }
         } catch (err) {
             setError(err.message);
         } finally {
@@ -42,7 +117,9 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
     /** Asks for confirmation (the groups are final), then forms and saves them. */
     async function handleSave() {
         const confirmed = window.confirm(
-            "Os grupos vão ser formados com as preferências, notas e alunos atuais e guardados como resultado final. " +
+            (isColdStart
+                ? "Os grupos vão ser formados com os perfis do quiz e os alunos atuais e guardados como resultado final. "
+                : "Os grupos vão ser formados com as preferências, notas e alunos atuais e guardados como resultado final. ") +
                 "Depois disso só o administrador os pode eliminar. Deseja continuar?"
         );
         if (!confirmed) return;
@@ -50,6 +127,7 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
         setError("");
         try {
             setSaved(await saveGroups(selectedUnitId));
+            setPreview(null);
             onNotify("success", "Grupos formados e guardados.");
         } catch (err) {
             setError(err.message);
@@ -66,16 +144,21 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
             await deleteSavedGroups(selectedUnitId);
             setSaved({ savedAt: null, groups: [] });
             onNotify("success", "Grupos eliminados. Já podem ser formados de novo.");
+            if (isColdStart) {
+                await loadPreview(selectedUnitId);
+            }
         } catch (err) {
             onNotify("error", err.message);
         }
     }
 
+    const answeredQuiz = preview ? preview.numberOfStudents - preview.studentsWithoutQuiz.length : 0;
+
     return (
         <div className="mx-auto max-w-[1180px]">
             <PageHeader
                 title="Grupos formados"
-                description="Guarde os grupos de uma UC como resultado final e consulte os alunos e a role de cada um."
+                description="Forme e guarde os grupos de uma UC como resultado final e consulte os alunos e a role (ou o perfil do quiz) de cada um."
             />
 
             <Card className="mt-6">
@@ -99,12 +182,26 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
                 <Card className="mt-4 space-y-5">
                     <SectionTitle
                         title="Grupos ainda não guardados"
-                        aside={selectedUnit.code}
-                        description="Enquanto não forem guardados, os grupos mudam sempre que as preferências, as notas ou os alunos da UC mudam."
+                        aside={isColdStart ? `${selectedUnit.code} · cold start` : selectedUnit.code}
+                        description={
+                            isColdStart
+                                ? "Enquanto não forem guardados, os grupos mudam sempre que os alunos da UC ou as respostas ao quiz mudam."
+                                : "Enquanto não forem guardados, os grupos mudam sempre que as preferências, as notas ou os alunos da UC mudam."
+                        }
                     />
+                    {isColdStart && preview && (
+                        <Notice icon={BookIcon} tone={preview.studentsWithoutQuiz.length > 0 ? "rose" : "note"}>
+                            <strong>
+                                {answeredQuiz} de {preview.numberOfStudents} aluno(s) responderam ao quiz inicial.
+                            </strong>{" "}
+                            {preview.studentsWithoutQuiz.length > 0
+                                ? "Os que ainda não responderam entram sem perfil e preenchem os lugares que sobram. Se puder, espere que respondam antes de guardar."
+                                : "Os grupos abaixo são os que vão ser guardados."}
+                        </Notice>
+                    )}
                     <Notice icon={InfoIcon}>
                         Ao guardar, os grupos são formados com os dados atuais e passam a ser o resultado final: os alunos
-                        passam a ver o seu grupo e os colegas (nunca as roles).
+                        passam a ver o seu grupo e os colegas (nunca {isColdStart ? "os perfis do quiz" : "as roles"}).
                     </Notice>
                     <div className="flex justify-end border-t border-line pt-5">
                         <Button variant="primary" onClick={handleSave} disabled={isSaving}>
@@ -114,45 +211,28 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
                 </Card>
             )}
 
+            {selectedUnit && !isLoading && !hasGroups && isColdStart && preview && (
+                <>
+                    <p className="mt-4 text-sm text-muted">
+                        Pré-visualização: {preview.numberOfGroups} grupo(s) de {preview.groupSize} aluno(s) (ainda não guardados).
+                    </p>
+                    <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                        {preview.groups.map((group) => (
+                            <GroupCard key={group.groupNumber} group={group} isColdStart />
+                        ))}
+                    </div>
+                </>
+            )}
+
             {selectedUnit && !isLoading && hasGroups && (
                 <>
                     <p className="mt-4 text-sm text-muted">
-                        {saved.groups.length} grupo(s) guardado(s) em {formatDateTime(saved.savedAt)}.
+                        {saved.groups.length} grupo(s) guardado(s) em {formatDateTime(saved.savedAt)}
+                        {isColdStart && " a partir do quiz inicial (cold start)"}.
                     </p>
                     <div className="mt-3 grid gap-4 lg:grid-cols-2">
                         {saved.groups.map((group) => (
-                            <Card key={group.groupNumber} className="space-y-3">
-                                <h2 className="flex items-center gap-2.5 text-base font-semibold">
-                                    <GroupsIcon size={17} className="text-brand" /> Grupo {group.groupNumber}
-                                    <CountPill tone="brand">média {formatGrade(group.gradeAverage)}</CountPill>
-                                </h2>
-                                <table className="w-full text-sm">
-                                    <thead>
-                                        <tr className="border-b border-line text-left text-xs text-muted">
-                                            <th className="py-2 font-medium">Aluno</th>
-                                            <th className="py-2 font-medium">Role</th>
-                                            <th className="py-2 text-right font-medium">Média</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {group.members.map((member) => (
-                                            <tr key={member.studentNumber} className="border-b border-line last:border-b-0">
-                                                <td className="py-2">
-                                                    <span className="font-medium">{member.nameStudent ?? "—"}</span>
-                                                    <span className="ml-2 text-xs text-muted">{member.studentNumber}</span>
-                                                </td>
-                                                <td className="py-2">
-                                                    {member.role ?? <span className="italic text-muted">sem role</span>}
-                                                    {member.preferenceRank && (
-                                                        <span className="ml-2 text-xs text-muted">({member.preferenceRank}.ª escolha)</span>
-                                                    )}
-                                                </td>
-                                                <td className="py-2 text-right tabular-nums">{formatGrade(member.gradeAverage)}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </Card>
+                            <GroupCard key={group.groupNumber} group={group} isColdStart={isColdStart} />
                         ))}
                     </div>
                     {canDelete && (
