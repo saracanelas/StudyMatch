@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-
+import { setSessionExpiredHandler } from "./api.js";
+import { logout } from "./authApi.js";
 import AdminMenu from "./AdminMenu.jsx";
 import Login from "./Login.jsx";
 import StudentMenu from "./StudentMenu.jsx";
@@ -21,6 +22,16 @@ function AppRoutes() {
 
     const role = session?.role ?? null;
 
+    // When the backend answers 401 (expired session), clear the session and go back to the login
+    useEffect(() => {
+        setSessionExpiredHandler(() => {
+            clearSession();
+            setSession(null);
+            navigate("/login", { replace: true, state: { expired: true } });
+        });
+        return () => setSessionExpiredHandler(null);
+    }, [navigate]);
+
     function handleLogin(user) {
         const newSession = saveSession(user);
         setSession(newSession);
@@ -34,6 +45,7 @@ function AppRoutes() {
     }
 
     function handleLogout() {
+        logout(); // closes the session on the server
         clearSession();
         setSession(null);
         navigate("/login", { replace: true });

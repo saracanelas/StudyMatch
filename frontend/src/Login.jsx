@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { login } from "./authApi.js"; 
 import { Brand, Button, ErrorBanner, Field } from "./components/ui.jsx";
+import { useLocation } from "react-router-dom";
 
 /** Administrator login page; calls `onLogin(email)` after a successful login. */
 export default function Login({ onLogin }) {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const location = useLocation();
 
-    // Show authentication errors and prevent duplicate submissions
-    const [error, setError] = useState("");
+    // Shows a notice when the user was sent here because the session expired
+    const [error, setError] = useState(
+        location.state?.expired ? "A sua sessão expirou. Inicie sessão novamente." : ""
+    );
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     async function handleSubmit(event) {

@@ -5,6 +5,7 @@ export async function login(email, password) {
     try {
         response = await fetch("/api/auth/login", {
             method: "POST",
+            credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email: email.trim(), password }),
         });
@@ -29,4 +30,13 @@ export async function login(email, password) {
         email: data.email ?? email.trim(),
         studentNumber: data.studentNumber ?? null,
     };
+}
+
+/** Ends the session on the server. If it fails, the user still leaves on the browser side. */
+export async function logout() {
+    try {
+        await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    } catch {
+    // No connection: the server session expires on its own
+    }
 }
