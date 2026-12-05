@@ -5,12 +5,14 @@ import com.studymatch.studymatch.dto.QuizResultResponse;
 import com.studymatch.studymatch.service.QuizService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Cold-start quiz of a student. Errors are turned into { "error": message } by ApiErrorHandler.
  */
 @RestController
 @RequestMapping("/api/students/{studentNumber}/quiz")
+@PreAuthorize("@access.isOwnStudentNumber(#studentNumber)")
 public class QuizController {
 
     private final QuizService quizService;

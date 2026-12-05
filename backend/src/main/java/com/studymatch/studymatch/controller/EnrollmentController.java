@@ -5,6 +5,7 @@ import com.studymatch.studymatch.service.EnrollmentService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ public class EnrollmentController {
      * GET /api/units/{idUnit}/students - lists the student numbers of the unit, or 404.
      */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
     public List<String> getStudents(@PathVariable Long idUnit) {
         return enrollmentService.getStudents(idUnit);
     }

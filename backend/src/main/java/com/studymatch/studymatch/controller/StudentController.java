@@ -5,6 +5,7 @@ import com.studymatch.studymatch.model.Notification;
 import com.studymatch.studymatch.service.EnrollmentService;
 import com.studymatch.studymatch.service.NotificationService;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
 
@@ -14,6 +15,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/students/{studentNumber}")
+@PreAuthorize("@access.isOwnStudentNumber(#studentNumber)")
 public class StudentController {
 
     private final EnrollmentService enrollmentService;
