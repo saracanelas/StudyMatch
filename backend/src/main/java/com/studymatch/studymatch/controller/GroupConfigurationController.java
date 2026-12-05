@@ -6,6 +6,7 @@ import com.studymatch.studymatch.service.GroupConfigurationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Errors (400 / 404 / 409) are turned into { "error": message } by {@link ApiErrorHandler}.
@@ -27,6 +28,7 @@ public class GroupConfigurationController {
      * GET /api/units/{idUnit}/group-configuration - returns the configuration of the unit, or 404.
      */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
     public GroupConfiguration getConfiguration(@PathVariable Long idUnit) {
         return groupConfigurationService.getConfiguration(idUnit);
     }
@@ -37,6 +39,7 @@ public class GroupConfigurationController {
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
     public GroupConfiguration createConfiguration(@PathVariable Long idUnit,
                                                   @Valid @RequestBody GroupConfigurationRequest request) {
         return groupConfigurationService.createConfiguration(idUnit, request);
