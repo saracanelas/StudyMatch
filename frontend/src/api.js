@@ -397,9 +397,13 @@ export async function reactivateStudent(unitId, studentNumber) {
 }
 
 // ---------- Student area ----------
-/** Returns the units of the student whose group configuration is open. */
-export async function getOpenUnitsForStudent(studentNumber) {
-    const units = await sendRequest(`/students/${encodeURIComponent(studentNumber)}/units`);
+/**
+ * Returns the units of the student whose group configuration is open. With `mode` (e.g. GROUP_MODES.ROLES) only the
+ * units configured in that mode: the role preferences page leaves out the cold start units, which have no roles.
+ */
+export async function getOpenUnitsForStudent(studentNumber, mode) {
+    const query = mode ? `?mode=${encodeURIComponent(mode)}` : "";
+    const units = await sendRequest(`/students/${encodeURIComponent(studentNumber)}/units${query}`);
     return units.map(curricularUnitFromApi);
 }
 

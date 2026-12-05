@@ -2,6 +2,7 @@ package com.studymatch.studymatch.controller;
 
 import com.studymatch.studymatch.dto.ColdStartDistributionResponse;
 import com.studymatch.studymatch.service.ColdStartDistributionService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,9 +29,10 @@ public class ColdStartDistributionController {
     /**
      * GET /api/units/{idUnit}/cold-start-distribution - forms the groups with the current data and returns them
      * (200). Nothing is saved. 404 if the unit or its configuration does not exist, 409 if the configuration uses
-     * roles, 400 if the unit has no students.
+     * roles, 400 if the unit has no students. Only the administrator and the teachers of the unit (403 otherwise).
      */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
     public ColdStartDistributionResponse getDistribution(@PathVariable Long idUnit) {
         return coldStartDistributionService.getDistribution(idUnit);
     }

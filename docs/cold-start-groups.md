@@ -22,7 +22,8 @@ POST /api/units/{idUnit}/group-configuration
 `mode` is `ROLES` (default, as before) or `COLD_START`. In cold start mode no roles can be sent (400 if they
 are). The configuration is final, like the one with roles. The students of the unit are notified that the groups
 will be formed from the initial quiz (instead of being asked to rank roles); role preferences are refused with 409
-for a cold start unit.
+for a cold start unit, and the role preferences page only lists the units configured by roles
+(`GET /api/students/{studentNumber}/units?mode=ROLES`); the "my group" page still lists every open unit.
 
 ### Profiles
 
@@ -82,12 +83,13 @@ GET /api/units/{idUnit}/cold-start-distribution
 ```
 
 Calculated on every request and **not saved** (like `/role-distribution`). For the teacher and the administrator
-only, because it shows the profiles.
+only, because it shows the profiles: a teacher only for the units they teach.
 
 | Status | When |
 |--------|------|
 | 200 | Groups returned |
 | 400 | The unit has no students |
+| 403 | A student, or a teacher who does not teach the unit |
 | 404 | The unit does not exist or has no group configuration |
 | 409 | The configuration uses roles |
 

@@ -2,6 +2,7 @@ package com.studymatch.studymatch.service;
 
 import com.studymatch.studymatch.dto.CurricularUnitResponse;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.model.UnitEnrollment;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
@@ -135,15 +136,26 @@ public class EnrollmentService {
     }
 
     /**
-     * Returns only the units of the student whose group configuration is open,
-     * i.e. the ones where they can answer the questionnaire.
+     * Returns only the units of the student whose group configuration is open, in any mode
+     * (used to see the student's group).
      */
     @Transactional(readOnly = true)
     public List<CurricularUnitResponse> getOpenUnits(String studentNumber) {
+        return getOpenUnits(studentNumber, null);
+    }
+
+    /**
+     * Returns only the units of the student whose group configuration is open and, if {@code mode} is given, uses
+     * that mode. With ROLES these are the units where the student can rank roles: cold start units have no roles.
+     */
+    @Transactional(readOnly = true)
+    public List<CurricularUnitResponse> getOpenUnits(String studentNumber, GroupFormationMode mode) {
         String number = StudentNumbers.validate(studentNumber);
         return enrollmentRepository.findByStudentNumberAndActiveTrue(number).stream()
                 .map(UnitEnrollment::getCurricularUnit)
-                .filter(unit -> groupConfigurationRepository.existsByCurricularUnitIdUnit(unit.getIdUnit()))
+                .filter(unit -> mode == null
+                        ? groupConfigurationRepository.existsByCurricularUnitIdUnit(unit.getIdUnit())
+                        : groupConfigurationRepository.existsByCurricularUnitIdUnitAndMode(unit.getIdUnit(), mode))
                 .sorted(Comparator.comparing(CurricularUnit::getCodeUnit))
                 .map(CurricularUnitResponse::from)
                 .toList();

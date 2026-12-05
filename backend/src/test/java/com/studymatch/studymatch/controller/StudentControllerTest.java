@@ -2,6 +2,7 @@ package com.studymatch.studymatch.controller;
 
 import com.studymatch.studymatch.dto.CurricularUnitResponse;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.model.Notification;
 import com.studymatch.studymatch.service.EnrollmentService;
 import com.studymatch.studymatch.service.NotificationService;
@@ -42,6 +43,20 @@ class StudentControllerTest {
 
         mockMvc.perform(get("/api/students/12345/units"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codeUnit").value("SQ"));
+    }
+
+    @Test
+    @DisplayName("GET /units?mode=ROLES returns only the units with a configuration by roles")
+    void getOpenUnitsWithRoles() throws Exception {
+        // The service answers with the units of the given mode; here only SQ uses roles
+        when(enrollmentService.getOpenUnits("12345", GroupFormationMode.ROLES))
+                .thenReturn(List.of(new CurricularUnitResponse(1L, "SQ", "Software Quality")));
+
+        // The query parameter reaches the service as the enum value
+        mockMvc.perform(get("/api/students/12345/units").param("mode", "ROLES"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].codeUnit").value("SQ"));
     }
 

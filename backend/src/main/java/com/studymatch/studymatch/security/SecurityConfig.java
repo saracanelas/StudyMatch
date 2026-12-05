@@ -55,6 +55,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/units/*/students/**").hasRole(ADMIN)
                 .requestMatchers("/api/units/*/enrollments").hasRole(ADMIN)
                 .requestMatchers("/api/units/*/role-distribution").hasRole(ADMIN)
+                // Cold start preview: teachers only for the units they teach (checked with @PreAuthorize)
+                .requestMatchers(HttpMethod.GET, "/api/units/*/cold-start-distribution").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/units", "/api/units/*").hasRole(ADMIN)
 
                 // Group configuration
