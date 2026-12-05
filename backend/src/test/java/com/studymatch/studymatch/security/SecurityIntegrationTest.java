@@ -208,4 +208,26 @@ class SecurityIntegrationTest {
         mockMvc.perform(post("/api/auth/logout").session(session)).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/admin").session(session)).andExpect(status().isUnauthorized());
     }
+
+    @Test
+    @DisplayName("O logout sem sessão aberta também responde 204")
+    void logoutWithoutSession() throws Exception {
+        mockMvc.perform(post("/api/auth/logout")).andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("O login com uma sessão já aberta muda o id da sessão (proteção contra session fixation)")
+    void loginChangesExistingSessionId() throws Exception {
+        adminRepository.save(new Admin(null, "Admin Fixation", "admin.fixation@studymatch.pt",
+                new BCryptPasswordEncoder().encode("Passwordteste123")));
+        MockHttpSession existingSession = new MockHttpSession();
+        String idBeforeLogin = existingSession.getId();
+
+        mockMvc.perform(post("/api/auth/login").session(existingSession).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin.fixation@studymatch.pt\",\"password\":\"Passwordteste123\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(existingSession.getId()).isNotEqualTo(idBeforeLogin);
+        mockMvc.perform(get("/api/admin").session(existingSession)).andExpect(status().isOk());
+    }
 }
