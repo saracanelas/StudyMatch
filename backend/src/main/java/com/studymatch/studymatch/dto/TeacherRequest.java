@@ -17,13 +17,21 @@ import java.util.List;
 public record TeacherRequest(
         @NotBlank @Size(max = 100) String nameTeacher,
         @NotBlank @Email @Size(max = 100) String emailTeacher,
-        List<Long> unitIds
+        List<Long> unitIds,
+        @Size(max = 72) String password
 ) {
 
-    /**
-     * Creates a request with only the name and e-mail, without curricular units.
-     */
+    public TeacherRequest(String nameTeacher, String emailTeacher, List<Long> unitIds) {
+        this(nameTeacher, emailTeacher, unitIds, null);
+    }
+
     public TeacherRequest(String nameTeacher, String emailTeacher) {
-        this(nameTeacher, emailTeacher, null);
+        this(nameTeacher, emailTeacher, null, null);
+    }
+
+    @Override
+    public String toString() {
+        return "TeacherRequest[nameTeacher=" + nameTeacher + ", emailTeacher=" + emailTeacher
+                + ", unitIds=" + unitIds + ", password=" + (password == null ? "null" : "***") + "]";
     }
 }

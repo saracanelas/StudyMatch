@@ -12,6 +12,7 @@ export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
     const [form, setForm] = useState({
         name: teacher?.name ?? "",
         email: teacher?.email ?? "",
+        password: "",
     });
     const [unitIds, setUnitIds] = useState(teacher?.unitIds ?? []);
     const [errorMessage, setErrorMessage] = useState("");
@@ -25,7 +26,12 @@ export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
         setIsSaving(true);
         setErrorMessage("");
         try {
-            const data = { name: form.name.trim(), email: form.email.trim(), unitIds };
+            const data = {
+                name: form.name.trim(),
+                email: form.email.trim(),
+                unitIds,
+                ...(form.password ? { password: form.password } : {}),
+            };
             // One request each way: the teacher and their UCs are saved together or not at all
             const teacherId = isEditing
                 ? (await updateTeacher(teacher.id, data)).id
@@ -76,6 +82,18 @@ export default function TeacherFormPage({ teacher, units, onCancel, onSaved }) {
                     value={form.email}
                     onChange={update("email")}
                     hint="Único no sistema."
+                />
+                <Field
+                    label="Palavra-passe"
+                    type="password"
+                    minLength={8}
+                    maxLength={72}
+                    autoComplete="new-password"
+                    required={!isEditing}
+                    placeholder="Introduza a palavra-passe"
+                    value={form.password}
+                    onChange={update("password")}
+                    hint="O docente inicia sessão com esta palavra-passe. Deixe vazio para manter a atual."
                 />
             </section>
 

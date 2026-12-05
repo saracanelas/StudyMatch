@@ -16,7 +16,7 @@ function resizeRoles(roles, count) {
  * A configuration is final once submitted: only the administrator can delete it (with every student answer)
  * so a new one can be created.
  */
-export default function GroupConfigurationPage({ units, onNotify }) {
+export default function GroupConfigurationPage({ units, onNotify, canDelete = true }) {
     const [selectedUnitId, setSelectedUnitId] = useState("");
     const [savedConfiguration, setSavedConfiguration] = useState(null); // null = unit has no configuration
     const [studentsInUnit, setStudentsInUnit] = useState(0);
@@ -170,12 +170,12 @@ export default function GroupConfigurationPage({ units, onNotify }) {
                             ))}
                         </ol>
                     </div>
+                    {canDelete && (
                     <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
                         <p className="text-xs text-muted">Ação reservada ao administrador.</p>
-                        <Button variant="danger" onClick={handleDelete}>
-                            Eliminar configuração e respostas
-                        </Button>
+                            <Button variant="danger" onClick={handleDelete}>Eliminar configuração e respostas</Button>
                     </div>
+                    )}
                 </Card>
             )}
 

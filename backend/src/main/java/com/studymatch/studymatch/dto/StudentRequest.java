@@ -1,5 +1,4 @@
 package com.studymatch.studymatch.dto;
-
 import com.studymatch.studymatch.model.Student;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
@@ -14,6 +13,7 @@ import java.time.LocalDate;
 /**
  * Data the client sends to create or update a student. It has no id nor grade average,
  * so the client cannot control them. The course is sent as { "idCourse": 1 } or omitted.
+ *{@code password}: required when creating; when editing, only updated if provided (null/empty keeps the current value).
  */
 public record StudentRequest(
         @NotBlank @Size(max = 20) String numberStudent,
@@ -21,7 +21,8 @@ public record StudentRequest(
         @NotBlank @Email @Size(max = 100) String emailStudent,
         @Past LocalDate birthday,
         @NotNull @Min(Student.MIN_ENROLLMENT_YEAR) @Max(Student.MAX_ENROLLMENT_YEAR) Integer enrollmentYear,
-        CourseReference course
+        CourseReference course,
+        @Size(max = 72) String password
 ) {
 
     /**
@@ -29,11 +30,14 @@ public record StudentRequest(
      */
     public record CourseReference(Long idCourse) {}
 
-    /**
-     * Request with the required fields only (no birthday or course).
-     */
+    /** Sem password: serve para editar mantendo a atual. */
+    public StudentRequest(String numberStudent, String nameStudent, String emailStudent, LocalDate birthday,
+                          Integer enrollmentYear, CourseReference course) {
+        this(numberStudent, nameStudent, emailStudent, birthday, enrollmentYear, course, null);
+    }
+
     public StudentRequest(String numberStudent, String nameStudent, String emailStudent, Integer enrollmentYear) {
-        this(numberStudent, nameStudent, emailStudent, null, enrollmentYear, null);
+        this(numberStudent, nameStudent, emailStudent, null, enrollmentYear, null, null);
     }
 
     /**
@@ -41,5 +45,12 @@ public record StudentRequest(
      */
     public Long idCourse() {
         return course == null ? null : course.idCourse();
+    }
+
+    @Override
+    public String toString() {
+        return "StudentRequest[numberStudent=" + numberStudent + ", nameStudent=" + nameStudent
+                + ", emailStudent=" + emailStudent + ", birthday=" + birthday + ", enrollmentYear=" + enrollmentYear
+                + ", course=" + course + ", password=" + (password == null ? "null" : "***") + "]";
     }
 }

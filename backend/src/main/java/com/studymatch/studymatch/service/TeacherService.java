@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.HashSet;
 import java.util.List;
@@ -24,6 +25,7 @@ public class TeacherService {
 
     private final TeacherRepository teacherRepository;
     private final CurricularUnitRepository curricularUnitRepository;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     /**
      * Receives the repositories used to read and save teachers and to look up their curricular units.
@@ -57,6 +59,7 @@ public class TeacherService {
     @Transactional
     public TeacherResponse createTeacher(TeacherRequest newTeacher) {
         String email = checkedEmail(newTeacher, null);
+        String password = PasswordPolicy.validated(newTeacher.password());
         List<CurricularUnit> wantedUnits = newTeacher.unitIds() == null
                 ? List.of()
                 : findUnitsOrThrow(newTeacher.unitIds());
@@ -64,6 +67,7 @@ public class TeacherService {
         Teacher teacher = new Teacher();
         teacher.setNameTeacher(newTeacher.nameTeacher().trim());
         teacher.setEmailTeacher(email);
+        teacher.setPasswordTeacher(passwordEncoder.encode(password));
         replaceUnits(teacher, wantedUnits);
         return TeacherResponse.from(teacherRepository.save(teacher));
     }
@@ -76,6 +80,9 @@ public class TeacherService {
     @Transactional
     public TeacherResponse updateTeacher(Long id, TeacherRequest updatedTeacher) {
         Teacher teacher = findTeacherOrThrow(id);
+        String newPassword = PasswordPolicy.isProvided(updatedTeacher.password())
+                ? PasswordPolicy.validated(updatedTeacher.password())
+                : null;
         String email = checkedEmail(updatedTeacher, id);
         List<CurricularUnit> wantedUnits = updatedTeacher.unitIds() == null
                 ? null
@@ -83,6 +90,9 @@ public class TeacherService {
 
         teacher.setNameTeacher(updatedTeacher.nameTeacher().trim());
         teacher.setEmailTeacher(email);
+        if (newPassword != null) {
+            teacher.setPasswordTeacher(passwordEncoder.encode(newPassword));
+        }
         if (wantedUnits != null) {
             replaceUnits(teacher, wantedUnits);
         }

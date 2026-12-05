@@ -1,83 +1,92 @@
 package com.studymatch.studymatch.service;
 
-import com.studymatch.studymatch.model.Admin;
-import com.studymatch.studymatch.repository.AdminRepository;
+import com.studymatch.studymatch.dto.AuthResult;
+import com.studymatch.studymatch.model.*;
+import com.studymatch.studymatch.repository.*;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class AuthServiceTest {
 
-    private AdminRepository repository;
+    private AdminRepository adminRepository;
+    private TeacherRepository teacherRepository;
+    private StudentRepository studentRepository;
     private AuthService service;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
     @BeforeEach
     void setUp() {
-        repository = Mockito.mock(AdminRepository.class);
-        service = new AuthService(repository);
+        adminRepository = Mockito.mock(AdminRepository.class);
+        teacherRepository = Mockito.mock(TeacherRepository.class);
+        studentRepository = Mockito.mock(StudentRepository.class);
+        service = new AuthService(adminRepository, teacherRepository, studentRepository);
     }
 
-    private Admin adminWithPassword(String rawPassword) {
-        Admin admin = new Admin();
-        admin.setNameAdmin("Admin");
-        admin.setEmailAdmin("admin@studymatch.pt");
-        admin.setPasswordAdmin(encoder.encode(rawPassword));
-        return admin;
+    private Teacher teacher(String raw) {
+        Teacher t = new Teacher(7L, "Rui Silva", "rui@studymatch.pt");
+        t.setPasswordTeacher(encoder.encode(raw));
+        return t;
     }
 
-    @Test
-    @DisplayName("Login succeeds with correct email and password")
-    void validCredentialsReturnTrue() {
-        when(repository.findByEmailAdmin("admin@studymatch.pt")).thenReturn(adminWithPassword("secret123"));
-
-        assertTrue(service.login("admin@studymatch.pt", "secret123"));
-    }
-
-    @Test
-    @DisplayName("Login fails with wrong password")
-    void wrongPasswordReturnsFalse() {
-        when(repository.findByEmailAdmin("admin@studymatch.pt")).thenReturn(adminWithPassword("secret123"));
-
-        assertFalse(service.login("admin@studymatch.pt", "wrong"));
+    private Student student(String raw) {
+        Student s = new Student(11L, "2024001", "Ana Costa", "ana@studymatch.pt", 2024);
+        s.setPasswordStudent(encoder.encode(raw));
+        return s;
     }
 
     @Test
-    @DisplayName("Login fails when the email does not exist")
-    void unknownEmailReturnsFalse() {
-        when(repository.findByEmailAdmin("nobody@studymatch.pt")).thenReturn(null);
-
-        assertFalse(service.login("nobody@studymatch.pt", "secret123"));
+    void adminLogin() {
+        when(adminRepository.findByEmailAdmin("admin@studymatch.pt"))
+                .thenReturn(new Admin(1L, "Admin", "admin@studymatch.pt", encoder.encode("secret123")));
+        assertEquals(Optional.of(new AuthResult(UserRole.ADMIN, 1L, "Admin", "admin@studymatch.pt")),
+                service.login("admin@studymatch.pt", "secret123"));
     }
 
     @Test
-    @DisplayName("Login fails for null email or password without querying the database")
-    void nullInputsReturnFalse() {
-        assertFalse(service.login(null, "secret123"));
-        assertFalse(service.login("admin@studymatch.pt", null));
-        verifyNoInteractions(repository);
+    void teacherLogin() {
+        when(teacherRepository.findByEmailTeacher("rui@studymatch.pt")).thenReturn(teacher("secret123"));
+        assertEquals(Optional.of(new AuthResult(UserRole.TEACHER, 7L, "Rui Silva", "rui@studymatch.pt")),
+                service.login("rui@studymatch.pt", "secret123"));
     }
 
     @Test
-    @DisplayName("Login fails for blank email or password without querying the database")
-    void blankInputsReturnFalse() {
-        assertFalse(service.login("   ", "secret123"));
-        assertFalse(service.login("admin@studymatch.pt", ""));
-        verifyNoInteractions(repository);
+    void studentLoginReturnsStudentNumber() {
+        when(studentRepository.findByEmailStudent("ana@studymatch.pt")).thenReturn(student("secret123"));
+        assertEquals(Optional.of(new AuthResult(UserRole.STUDENT, 11L, "Ana Costa", "ana@studymatch.pt", "2024001")),
+                service.login("ana@studymatch.pt", "secret123"));
     }
 
     @Test
-    @DisplayName("Stored hash is compared, not the plain text")
-    void plainTextStoredPasswordDoesNotMatch() {
-        Admin admin = new Admin();
-        admin.setEmailAdmin("admin@studymatch.pt");
-        admin.setPasswordAdmin("secret123"); // not hashed
-        when(repository.findByEmailAdmin("admin@studymatch.pt")).thenReturn(admin);
+    void emailIsNormalizedForTeachersAndStudents() {
+        when(teacherRepository.findByEmailTeacher("rui@studymatch.pt")).thenReturn(teacher("secret123"));
+        assertEquals(UserRole.TEACHER, service.login("  Rui@StudyMatch.PT ", "secret123").orElseThrow().role());
+    }
 
-        assertFalse(service.login("admin@studymatch.pt", "secret123"));
+    @Test
+    void wrongPasswordOrUnknownEmailReturnsEmpty() {
+        when(studentRepository.findByEmailStudent("ana@studymatch.pt")).thenReturn(student("secret123"));
+        assertTrue(service.login("ana@studymatch.pt", "wrong").isEmpty());
+        assertTrue(service.login("nobody@studymatch.pt", "secret123").isEmpty());
+    }
+
+    @Test
+    void userWithoutPasswordCannotLogIn() {
+        when(studentRepository.findByEmailStudent("ana@studymatch.pt"))
+                .thenReturn(new Student(11L, "2024001", "Ana Costa", "ana@studymatch.pt", 2024));
+        assertTrue(service.login("ana@studymatch.pt", "secret123").isEmpty());
+    }
+
+    @Test
+    void blankOrNullInputsNeverReachTheDatabase() {
+        assertTrue(service.login(null, "x").isEmpty());
+        assertTrue(service.login("a@b.pt", "  ").isEmpty());
+        verifyNoInteractions(adminRepository, teacherRepository, studentRepository);
     }
 }

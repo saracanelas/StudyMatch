@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     getAvailableRoles,
     getNotifications,
@@ -24,11 +24,11 @@ function moveItem(list, from, to) {
 /**
  * Questionnaire where a student orders the roles of an assignment from most to least wanted.
  * The student only sees the units they belong to whose group configuration is open, and their notifications.
- * Temporary: lives in the admin area until students have their own login, so the student number is typed in.
  */
-export default function RolePreferencePage({ onNotify }) {
+export default function RolePreferencePage({ studentNumber: loggedInNumber, onNotify }) {
     const [studentNumber, setStudentNumber] = useState("");
     const [activeStudent, setActiveStudent] = useState(null); // number confirmed with "Entrar"
+    const [isLoadingStudent, setIsLoadingStudent] = useState(Boolean(loggedInNumber));
     const [units, setUnits] = useState([]);
     const [notifications, setNotifications] = useState([]);
     const [selectedUnitId, setSelectedUnitId] = useState("");
@@ -38,7 +38,23 @@ export default function RolePreferencePage({ onNotify }) {
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [error, setError] = useState("");
 
+    const currentStudent = loggedInNumber ?? activeStudent;
+
     const unreadCount = notifications.filter((notification) => !notification.read).length;
+
+    useEffect(() => {
+        if (!loggedInNumber) return undefined;
+        let cancelled = false;
+        Promise.all([getOpenUnitsForStudent(loggedInNumber), getNotifications(loggedInNumber)])
+            .then(([openUnits, studentNotifications]) => {
+                if (cancelled) return;
+                setUnits(openUnits);
+                setNotifications(studentNotifications);
+            })
+            .catch((err) => { if (!cancelled) setError(err.message); })
+            .finally(() => { if (!cancelled) setIsLoadingStudent(false); });
+        return () => { cancelled = true; };
+    }, [loggedInNumber]);
 
     /** Loads the open units and the notifications of the typed student number. */
     async function handleEnter(event) {
@@ -64,7 +80,7 @@ export default function RolePreferencePage({ onNotify }) {
 
     async function handleMarkAsRead(notificationId) {
         try {
-            const updated = await markNotificationAsRead(activeStudent, notificationId);
+            const updated = await markNotificationAsRead(currentStudent, notificationId);
             setNotifications((current) => current.map((n) => (n.idNotification === notificationId ? updated : n)));
         } catch (err) {
             onNotify("error", err.message);
@@ -79,7 +95,7 @@ export default function RolePreferencePage({ onNotify }) {
         if (!unitId) return;
         try {
             const roles = await getAvailableRoles(unitId);
-            const savedRanking = await getRolePreference(unitId, activeStudent);
+            const savedRanking = await getRolePreference(unitId, currentStudent);
             // Use the saved order only if it still matches the current roles of the assignment
             const savedIsCurrent =
                 savedRanking && savedRanking.length === roles.length && roles.every((role) => savedRanking.includes(role));
@@ -118,7 +134,7 @@ export default function RolePreferencePage({ onNotify }) {
         setError(validationError ?? "");
         if (validationError) return;
         try {
-            const saved = await submitRolePreference(selectedUnitId, activeStudent, ranking);
+            const saved = await submitRolePreference(selectedUnitId, currentStudent, ranking);
             setRanking(saved);
             onNotify("success", hasSubmitted ? "Preferências atualizadas com sucesso." : "Preferências submetidas com sucesso.");
             setHasSubmitted(true);
@@ -133,36 +149,39 @@ export default function RolePreferencePage({ onNotify }) {
         <div className="mx-auto max-w-[1180px]">
             <PageHeader
                 title="Preferências de roles"
-                description="Página temporária: simula o questionário do aluno até os alunos terem conta própria."
             />
 
-            <Card className="mt-6">
-                <form onSubmit={handleEnter} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                    <label className="block flex-1">
-                        <span className="mb-2 block text-sm font-medium">Número de aluno</span>
-                        <input
-                            value={studentNumber}
-                            maxLength={20}
-                            placeholder="Ex.: 2024001"
-                            onChange={(event) => {
-                                setStudentNumber(event.target.value);
-                                setActiveStudent(null);
-                                setRanking(null);
-                            }}
-                            className="h-12 w-full rounded-lg border border-line bg-field px-3.5 text-[15px] outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/15"
-                        />
-                    </label>
-                    <Button type="submit" variant="primary" size="lg">
-                        Entrar
-                    </Button>
-                </form>
-            </Card>
+            {!loggedInNumber && (
+                <Card className="mt-6">
+                    <form onSubmit={handleEnter} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <label className="block flex-1">
+                            <span className="mb-2 block text-sm font-medium">Número de aluno</span>
+                            <input
+                                value={studentNumber}
+                                maxLength={20}
+                                placeholder="Ex.: 2024001"
+                                onChange={(event) => {
+                                    setStudentNumber(event.target.value);
+                                    setActiveStudent(null);
+                                    setRanking(null);
+                                }}
+                                className="h-12 w-full rounded-lg border border-line bg-field px-3.5 text-[15px] outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/15"
+                            />
+                        </label>
+                        <Button type="submit" variant="primary" size="lg">
+                            Entrar
+                        </Button>
+                    </form>
+                </Card>
+            )}
 
             <div className="mt-4">
                 <ErrorBanner message={error} />
             </div>
 
-            {activeStudent && (
+            {isLoadingStudent && <p className="py-12 text-center text-sm text-muted">A carregar os seus dados…</p>}
+
+            {currentStudent && !isLoadingStudent && (
                 <div className="mt-2 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
                     <Card className="space-y-4">
                         <h2 className="flex items-center gap-2.5 text-base font-semibold">

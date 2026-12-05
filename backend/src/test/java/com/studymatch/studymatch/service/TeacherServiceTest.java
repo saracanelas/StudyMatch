@@ -21,6 +21,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 class TeacherServiceTest {
@@ -28,6 +29,7 @@ class TeacherServiceTest {
     private TeacherRepository teacherRepository;
     private CurricularUnitRepository unitRepository;
     private TeacherService service;
+    private static final String PASSWORD = "Password123";
 
     @BeforeEach
     void setUp() {
@@ -48,7 +50,7 @@ class TeacherServiceTest {
     }
 
     private static TeacherRequest request(String name, String email) {
-        return new TeacherRequest(name, email);
+        return new TeacherRequest(name, email, null, PASSWORD);
     }
 
     private static Teacher teacher(Long id, String name, String email) {
@@ -135,7 +137,7 @@ class TeacherServiceTest {
         CurricularUnit u2 = unit(2L, "U2");
         when(unitRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(u1, u2));
 
-        TeacherResponse result = service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L, 2L)));
+        TeacherResponse result = service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L, 2L), PASSWORD));
 
         assertEquals(List.of(1L, 2L), unitIdsOf(result));
         verify(teacherRepository).save(argThat(t -> t.getCurricularUnits().equals(List.of(u1, u2))));
@@ -147,7 +149,7 @@ class TeacherServiceTest {
         when(unitRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(unit(1L, "U1"))); // 2 was not found
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L, 2L))));
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L, 2L), PASSWORD)));
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
         verify(teacherRepository, never()).save(any());
@@ -157,7 +159,7 @@ class TeacherServiceTest {
     @DisplayName("createTeacher with a null unit id throws 400 and does not save the teacher")
     void createTeacherNullUnitIdSavesNothing() {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", Arrays.asList(1L, null))));
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", Arrays.asList(1L, null), PASSWORD)));
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         verify(teacherRepository, never()).save(any());
@@ -170,7 +172,7 @@ class TeacherServiceTest {
         when(teacherRepository.findByEmailTeacher("rui@x.pt")).thenReturn(teacher(5L, "Other", "rui@x.pt"));
 
         assertThrows(ResponseStatusException.class,
-                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L))));
+                () -> service.createTeacher(new TeacherRequest("Rui", "rui@x.pt", List.of(1L), PASSWORD)));
 
         verify(teacherRepository, never()).save(any());
         verifyNoInteractions(unitRepository);
