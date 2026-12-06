@@ -4,6 +4,7 @@ import com.studymatch.studymatch.model.Course;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.model.StudentCurricularUnit;
+import com.studymatch.studymatch.service.AcademicYears;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -123,19 +124,46 @@ class StudentRepositoriesTest {
         assertEquals("SQ", ofStudent.get(0).getCurricularUnit().getCodeUnit());
         assertEquals(1, ofUnit.size());
         assertEquals("1", ofUnit.get(0).getStudent().getNumberStudent());
-        assertTrue(enrollmentRepository.existsByStudent_IdStudentAndCurricularUnit_IdUnit(s.getIdStudent(), unit.getIdUnit()));
-        assertFalse(enrollmentRepository.existsByStudent_IdStudentAndCurricularUnit_IdUnit(s.getIdStudent(), 999L));
+        // Without a year the enrollment is in the current academic year
+        String year = AcademicYears.current();
+        assertEquals(year, ofStudent.get(0).getAcademicYear());
+        assertTrue(enrollmentRepository.existsByStudent_IdStudentAndCurricularUnit_IdUnitAndAcademicYear(
+                s.getIdStudent(), unit.getIdUnit(), year));
+        // Not in another unit, nor in the same unit in another year
+        assertFalse(enrollmentRepository.existsByStudent_IdStudentAndCurricularUnit_IdUnitAndAcademicYear(
+                s.getIdStudent(), 999L, year));
+        assertFalse(enrollmentRepository.existsByStudent_IdStudentAndCurricularUnit_IdUnitAndAcademicYear(
+                s.getIdStudent(), unit.getIdUnit(), AcademicYears.previous(year)));
+        // Found by the student's number, unit and year
+        assertEquals(16.5, enrollmentRepository.findByStudent_NumberStudentAndCurricularUnit_IdUnitAndAcademicYear(
+                "1", unit.getIdUnit(), year).orElseThrow().getCuGrade());
+        assertTrue(enrollmentRepository.findByStudent_NumberStudentAndCurricularUnit_IdUnitAndAcademicYear(
+                "1", unit.getIdUnit(), AcademicYears.previous(year)).isEmpty());
     }
 
     @Test
-    @DisplayName("A student cannot be enrolled twice in the same unit")
+    @DisplayName("A student cannot be enrolled twice in the same unit in the same academic year")
     void enrollmentIsUnique() {
         Student s = studentRepository.save(student("1", "a@x.pt"));
         CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "SQ", "Software Quality"));
-        enrollmentRepository.saveAndFlush(new StudentCurricularUnit(s, unit));
+        enrollmentRepository.saveAndFlush(new StudentCurricularUnit(s, unit, "2026/27"));
 
+        // Same student, unit and year: refused by the database
         assertThrows(DataIntegrityViolationException.class,
-                () -> enrollmentRepository.saveAndFlush(new StudentCurricularUnit(s, unit)));
+                () -> enrollmentRepository.saveAndFlush(new StudentCurricularUnit(s, unit, "2026/27")));
+    }
+
+    @Test
+    @DisplayName("A student can be enrolled again in the same unit in another academic year")
+    void enrollmentAgainInAnotherYear() {
+        // Ana took SQ in 2025/26 and takes it again in 2026/27
+        Student s = studentRepository.save(student("1", "a@x.pt"));
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "SQ", "Software Quality"));
+        enrollmentRepository.saveAndFlush(new StudentCurricularUnit(s, unit, "2025/26"));
+        enrollmentRepository.saveAndFlush(new StudentCurricularUnit(s, unit, "2026/27"));
+
+        // Both enrollments are kept
+        assertEquals(2, enrollmentRepository.findByStudent_IdStudent(s.getIdStudent()).size());
     }
 
     @Test
