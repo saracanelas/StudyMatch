@@ -65,8 +65,9 @@ function GroupCard({ group, isColdStart }) {
 /**
  * Page where the teacher forms and saves the groups of a curricular unit and consults them. With roles it shows the
  * role of each member; in cold start mode it shows first a preview of the groups formed from the quiz profiles, and
- * then the profile of each member. Once saved the groups are final: only the administrator can delete them so they
- * are formed again. With `isAdmin` the page only consults and deletes: forming the groups is the teacher's work.
+ * then the profile of each member. Once saved the groups do not change: the teacher of the unit or the administrator
+ * deletes them so they are formed again, with the same configuration and preferences (issue #104). With `isAdmin`
+ * the page only consults and deletes: forming the groups is the teacher's work.
  */
 export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
     const [selectedUnitId, setSelectedUnitId] = useState("");
@@ -120,7 +121,7 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
             (isColdStart
                 ? "Os grupos vão ser formados com os perfis do quiz e os alunos atuais e guardados como resultado final. "
                 : "Os grupos vão ser formados com as preferências, notas e alunos atuais e guardados como resultado final. ") +
-                "Depois disso só o administrador os pode eliminar. Deseja continuar?"
+                "Para os formar de novo terá de os eliminar. Deseja continuar?"
         );
         if (!confirmed) return;
         setIsSaving(true);
@@ -137,13 +138,22 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
         }
     }
 
-    /** Administrator: deletes the saved groups so they can be formed again. */
+    /** Teacher or administrator: deletes the saved groups (not the configuration) so they can be formed again. */
     async function handleDelete() {
-        if (!window.confirm("Eliminar os grupos guardados desta UC? Os alunos deixam de ver o seu grupo.")) return;
+        const confirmed = window.confirm(
+            "Os grupos desta UC serão eliminados. A configuração e as preferências mantêm-se. " +
+                "Os alunos da UC serão notificados. Deseja eliminar?"
+        );
+        if (!confirmed) return;
         try {
             await deleteSavedGroups(selectedUnitId);
             setSaved({ savedAt: null, groups: [] });
-            onNotify("success", "Grupos eliminados. O docente da UC já os pode formar de novo.");
+            onNotify(
+                "success",
+                isAdmin
+                    ? "Grupos eliminados e alunos notificados. O docente da UC já os pode formar de novo."
+                    : "Grupos eliminados e alunos notificados. Já os pode formar de novo."
+            );
             if (isColdStart) {
                 await loadPreview(selectedUnitId);
             }
@@ -248,16 +258,16 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
                             <GroupCard key={group.groupNumber} group={group} isColdStart={isColdStart} />
                         ))}
                     </div>
-                    {isAdmin && (
-                        <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-xs text-muted">
-                                Ao eliminar os grupos, o docente da UC pode formá-los de novo.
-                            </p>
-                            <Button variant="danger" onClick={handleDelete}>
-                                Eliminar grupos
-                            </Button>
-                        </Card>
-                    )}
+                    <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-xs text-muted">
+                            {isAdmin
+                                ? "Ao eliminar os grupos, o docente da UC pode formá-los de novo."
+                                : "Ao eliminar os grupos, a configuração e as preferências mantêm-se e pode formá-los de novo."}
+                        </p>
+                        <Button variant="danger" onClick={handleDelete}>
+                            Eliminar grupos
+                        </Button>
+                    </Card>
                 </>
             )}
 
