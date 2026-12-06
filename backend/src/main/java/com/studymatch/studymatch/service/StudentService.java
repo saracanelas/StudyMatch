@@ -72,7 +72,7 @@ public class StudentService {
      */
     @Transactional
     public Student createStudent(StudentRequest newStudent) {
-        String password = PasswordPolicy.validated(newStudent.password());   // 400 se faltar/curta
+        String password = PasswordPolicy.validated(newStudent.password());   // 400 if missing or too short
         Student student = new Student();
         copyFields(newStudent, student, null);
         student.setPasswordStudent(passwordEncoder.encode(password));

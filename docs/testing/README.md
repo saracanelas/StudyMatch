@@ -3,7 +3,7 @@
 | Ficheiro | O que é |
 |---|---|
 | `StudyMatch.postman_collection.json` | Coleção com todos os endpoints, descrições, exemplos de resposta e testes |
-| `StudyMatch-local.postman_environment.json` | Ambiente: `baseUrl` (http://localhost:8080) e credenciais do admin de desenvolvimento |
+| `StudyMatch-local.postman_environment.json` | Ambiente: `baseUrl` (http://localhost:8080) e credenciais do administrador dos dados de demonstração |
 | `generate-collection.js` | Gera a coleção a partir da lista de endpoints |
 
 ## Correr os testes no Postman
@@ -23,8 +23,8 @@ O backend já não cria um administrador por omissão: o primeiro só é criado 
 as variáveis `ADMIN_EMAIL` e `ADMIN_PASSWORD` estiverem definidas (ver o README do projeto). Os valores de
 `adminEmail` e `adminPassword` no ambiente têm de ser os de um administrador que exista na base de dados.
 
-**Atenção:** correr a coleção contra o backend ligado à MySQL de desenvolvimento cria dados de teste nessa base
-de dados (UC, curso, docentes, alunos e trabalhos com "Postman" ou "Teste" no nome).
+**Atenção:** correr a coleção contra o backend ligado à MySQL (por exemplo, com os dados de demonstração) cria
+dados de teste nessa base de dados (UC, curso, docentes, alunos e trabalhos com "Postman" ou "Teste" no nome).
 
 ## Gerar a documentação
 Na coleção → **View documentation**. Para partilhar: **Publish** (link público) ou partilhar o workspace.
