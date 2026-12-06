@@ -3,8 +3,7 @@ const BASE_URL = "/api"; // Vite forwards /api to the backend (see vite.config.j
 // Function that handles an expired session (registered by App.jsx)
 let sessionExpiredHandler = null;
 
-/** Registers what to do when the server answers 401 (session expired or missing). The handler receives the server's
- * message, e.g. that the teacher account was deactivated. */
+/** Registers what to do when the server answers 401 (session expired or missing). */
 export function setSessionExpiredHandler(handler) {
     sessionExpiredHandler = handler;
 }
@@ -16,8 +15,7 @@ async function fetchApi(path, options) {
         ...options,
     });
     if (response.status === 401 && sessionExpiredHandler) {
-        const data = await response.clone().json().catch(() => ({}));
-        sessionExpiredHandler(data.error);
+        sessionExpiredHandler();
     }
     return response;
 }

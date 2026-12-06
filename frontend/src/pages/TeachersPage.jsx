@@ -126,15 +126,18 @@ export default function TeachersPage({
                                         </td>
                                         <td className="pr-4">
                                             <div className="flex items-center gap-1.5">
-                                                <EditPill onClick={() => onEditTeacher(teacher.id)} />
+                                                {/* An inactive teacher cannot be edited: only "Ativar" is shown */}
                                                 {teacher.active ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => onDeactivateTeacher(teacher)}
-                                                        className="rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600 hover:brightness-95"
-                                                    >
-                                                        Desativar
-                                                    </button>
+                                                    <>
+                                                        <EditPill onClick={() => onEditTeacher(teacher.id)} />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onDeactivateTeacher(teacher)}
+                                                            className="rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600 hover:brightness-95"
+                                                        >
+                                                            Desativar
+                                                        </button>
+                                                    </>
                                                 ) : (
                                                     <button
                                                         type="button"
@@ -169,7 +172,7 @@ export default function TeachersPage({
             <div className="mt-5 flex flex-col gap-2 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
                 <p className="flex items-center gap-2">
                     <InfoIcon size={14} />
-                    Use “Editar” para alterar os dados de um docente e as UCs que leciona. Um docente inativo não consegue aceder ao sistema.
+                    Use “Editar” para alterar os dados de um docente e as UCs que leciona. Um docente inativo não consegue aceder ao sistema, fica sem UCs e só pode ser editado depois de ativado.
                 </p>
                 {lastUpdated && <p className="text-subtle">Atualizado hoje, às {formatTime(lastUpdated)}</p>}
             </div>

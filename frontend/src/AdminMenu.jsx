@@ -102,31 +102,49 @@ export default function AdminMenu({ adminEmail, onLogout }) {
 
     // ---------- Teachers: activate / deactivate ----------
 
-    /** Asks for confirmation, deactivates the teacher and confirms it afterwards. */
+    /**
+     * Asks for confirmation (saying which units the teacher loses), deactivates the teacher and confirms it
+     * afterwards. The units are removed from the teacher and must be associated with another one.
+     */
     async function handleDeactivateTeacher(teacher) {
+        const unitCodes = teacher.unitIds
+            .map((id) => data.units.find((unit) => unit.id === id)?.code)
+            .filter(Boolean)
+            .join(", ");
+        const unitsWarning = unitCodes
+            ? `As UCs ${unitCodes} deixam de lhe estar atribuídas e terão de ser associadas a outro docente. `
+            : "";
         const confirmed = window.confirm(
-            `Tem a certeza que pretende desativar o docente ${teacher.name}?
-
-` +
-                "O docente deixa de conseguir iniciar sessão e, se tiver uma sessão aberta, perde o acesso. " +
-                "Os seus dados e UCs são mantidos e pode voltar a ativá-lo."
+            `Tem a certeza que pretende desativar o docente ${teacher.name}?\n\n` +
+                "Deixa de conseguir iniciar sessão e, se tiver uma sessão aberta, perde o acesso. " +
+                unitsWarning +
+                "Pode voltar a ativá-lo mais tarde, mas fica sem UCs."
         );
         if (!confirmed) return;
         try {
             await deactivateTeacher(teacher.id);
-            showToast("success", `Docente ${teacher.name} desativado. Já não consegue aceder ao sistema.`);
+            showToast(
+                "success",
+                unitCodes
+                    ? `Docente ${teacher.name} desativado. Já não consegue aceder ao sistema; associe as UCs ${unitCodes} a outro docente.`
+                    : `Docente ${teacher.name} desativado. Já não consegue aceder ao sistema.`
+            );
             await reload();
         } catch (error) {
             showToast("error", error.message);
         }
     }
 
-    /** Asks for confirmation and activates the teacher again. */
+    /** Asks for confirmation and activates the teacher again, who comes back with no units. */
     async function handleActivateTeacher(teacher) {
-        if (!window.confirm(`Ativar o docente ${teacher.name}? Volta a conseguir iniciar sessão.`)) return;
+        const confirmed = window.confirm(
+            `Ativar o docente ${teacher.name}? Volta a conseguir iniciar sessão, mas sem UCs atribuídas. ` +
+                "Pode atribuir-lhas depois em \"Editar\"."
+        );
+        if (!confirmed) return;
         try {
             await activateTeacher(teacher.id);
-            showToast("success", `Docente ${teacher.name} ativado. Já pode voltar a iniciar sessão.`);
+            showToast("success", `Docente ${teacher.name} ativado, sem UCs. Pode atribuir-lhas em "Editar".`);
             await reload();
         } catch (error) {
             showToast("error", error.message);

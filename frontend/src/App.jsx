@@ -24,10 +24,10 @@ function AppRoutes() {
 
     // When the backend answers 401 (expired session), clear the session and go back to the login
     useEffect(() => {
-        setSessionExpiredHandler((reason) => {
+        setSessionExpiredHandler(() => {
             clearSession();
             setSession(null);
-            navigate("/login", { replace: true, state: { expired: true, reason } });
+            navigate("/login", { replace: true, state: { expired: true } });
         });
         return () => setSessionExpiredHandler(null);
     }, [navigate]);
