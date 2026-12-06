@@ -64,8 +64,8 @@ public class TeacherController {
 
     /**
      * PUT /api/teachers/{id} - changes the name and e-mail of a teacher and, when "unitIds" is sent, the units they
-     * teach, all in one transaction. Returns 400 (invalid unit id) / 404 (teacher or unit missing) / 409 (e-mail taken)
-     * without changing anything.
+     * teach, all in one transaction. Returns 400 (invalid unit id) / 404 (teacher or unit missing) / 409 (e-mail taken,
+     * or inactive teacher, who must be activated first) without changing anything.
      */
     @PutMapping("/{id}")
     public ResponseEntity<?> updateTeacher(@PathVariable Long id, @Valid @RequestBody TeacherRequest updatedTeacher) {
@@ -90,7 +90,8 @@ public class TeacherController {
     }
     /**
      * PUT /api/teachers/{id}/units - sets the curricular units of a teacher from a list of unit ids, e.g. [1, 2].
-     * Units missing from the list are removed from the teacher. Returns 404 if the teacher or a unit does not exist.
+     * Units missing from the list are removed from the teacher. Returns 404 if the teacher or a unit does not exist,
+     * and 409 if the teacher is inactive.
      */
     @PutMapping("/{id}/units")
     public ResponseEntity<?> setTeacherUnits(@PathVariable Long id, @RequestBody List<Long> unitIds) {
@@ -102,7 +103,8 @@ public class TeacherController {
     }
     /**
      * PATCH /api/teachers/{id}/deactivate - administrator: deactivates a teacher, who can no longer log in or use
-     * the system (their data and units are kept). Returns the updated teacher, or 404.
+     * the system. The teacher loses all their units, which must be associated with another teacher, and cannot be
+     * edited while inactive. Returns the updated teacher, or 404.
      */
     @PatchMapping("/{id}/deactivate")
     public ResponseEntity<?> deactivateTeacher(@PathVariable Long id) {
@@ -114,8 +116,8 @@ public class TeacherController {
     }
 
     /**
-     * PATCH /api/teachers/{id}/activate - administrator: activates a teacher again, who can log in again.
-     * Returns the updated teacher, or 404.
+     * PATCH /api/teachers/{id}/activate - administrator: activates a teacher again, who can log in again, but
+     * with no units (the ones they had are not given back). Returns the updated teacher, or 404.
      */
     @PatchMapping("/{id}/activate")
     public ResponseEntity<?> activateTeacher(@PathVariable Long id) {

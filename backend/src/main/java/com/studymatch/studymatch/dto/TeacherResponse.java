@@ -11,7 +11,8 @@ public record TeacherResponse(Long idTeacher, String nameTeacher, String emailTe
                               List<CurricularUnitResponse> curricularUnits, boolean active) {
 
     /**
-     * Response of an active teacher with the given units.
+     * Response of an active teacher with the given units (always active = true).
+     * Only used by the tests: the application builds responses with {@link #from(Teacher)}.
      */
     public TeacherResponse(Long idTeacher, String nameTeacher, String emailTeacher,
                            List<CurricularUnitResponse> curricularUnits) {
@@ -19,7 +20,8 @@ public record TeacherResponse(Long idTeacher, String nameTeacher, String emailTe
     }
 
     /**
-     * Response of an active teacher without curricular units.
+     * Response of an active teacher without curricular units (always active = true).
+     * Only used by the tests: the application builds responses with {@link #from(Teacher)}.
      */
     public TeacherResponse(Long idTeacher, String nameTeacher, String emailTeacher) {
         this(idTeacher, nameTeacher, emailTeacher, List.of());

@@ -421,10 +421,11 @@ class TeacherServiceTest {
     }
 
     @Test
-    @DisplayName("setActive(false) deactivates the teacher and keeps their data")
+    @DisplayName("setActive(false) deactivates the teacher and removes all their units")
     void deactivate() {
-        // Teacher 1 exists and is active (every teacher starts active)
+        // Teacher 1 is active and teaches ESOF and BD
         Teacher rui = new Teacher(1L, "Rui Silva", "rui@studymatch.pt");
+        rui.getCurricularUnits().addAll(List.of(unit(10L, "ESOF"), unit(11L, "BD")));
         when(teacherRepository.findById(1L)).thenReturn(Optional.of(rui));
 
         TeacherResponse response = service.setActive(1L, false);
@@ -434,21 +435,69 @@ class TeacherServiceTest {
         assertFalse(response.active());
         assertEquals("Rui Silva", response.nameTeacher());
         assertEquals("rui@studymatch.pt", response.emailTeacher());
+        // The teacher no longer teaches any unit: the admin must associate them with another teacher
+        assertTrue(rui.getCurricularUnits().isEmpty());
+        assertTrue(response.curricularUnits().isEmpty());
     }
 
     @Test
-    @DisplayName("setActive(true) activates an inactive teacher again")
+    @DisplayName("setActive(true) activates the teacher again, but without the units they had")
     void activate() {
-        // Teacher 1 was deactivated before
+        // Rui taught ESOF and was then deactivated, which removed the unit
         Teacher rui = new Teacher(1L, "Rui Silva", "rui@studymatch.pt");
-        rui.setActive(false);
+        rui.getCurricularUnits().add(unit(10L, "ESOF"));
         when(teacherRepository.findById(1L)).thenReturn(Optional.of(rui));
+        service.setActive(1L, false);
 
         TeacherResponse response = service.setActive(1L, true);
 
-        // Active again, so they can log in again
+        // Active again, so they can log in again...
         assertTrue(rui.isActive());
         assertTrue(response.active());
+        // ...but ESOF does not come back: the units must be given again in "Editar"
+        assertTrue(rui.getCurricularUnits().isEmpty());
+        assertTrue(response.curricularUnits().isEmpty());
+    }
+
+    @Test
+    @DisplayName("updateTeacher refuses an inactive teacher with 409 and changes nothing")
+    void updateInactiveTeacher() {
+        // Rui is inactive; the request tries to change his name, e-mail and units
+        Teacher rui = new Teacher(1L, "Rui", "rui@x.pt");
+        rui.setActive(false);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(rui));
+        TeacherRequest change = new TeacherRequest("Rui Silva", "novo@x.pt", List.of(10L), PASSWORD);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.updateTeacher(1L, change));
+
+        // 409 with a message that says what to do
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        assertEquals("Não é possível editar um docente inativo. Ative-o primeiro.", e.getReason());
+        // Nothing changed: same name, e-mail, password and still no units
+        assertEquals("Rui", rui.getNameTeacher());
+        assertEquals("rui@x.pt", rui.getEmailTeacher());
+        assertNull(rui.getPasswordTeacher());
+        assertTrue(rui.getCurricularUnits().isEmpty());
+        // The units were not even looked up
+        verifyNoInteractions(unitRepository);
+    }
+
+    @Test
+    @DisplayName("setTeacherUnits refuses an inactive teacher with 409 and gives him no units")
+    void setUnitsOfInactiveTeacher() {
+        // Rui is inactive
+        Teacher rui = new Teacher(1L, "Rui", "rui@x.pt");
+        rui.setActive(false);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(rui));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.setTeacherUnits(1L, List.of(10L)));
+
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        // Still no units
+        assertTrue(rui.getCurricularUnits().isEmpty());
+        verifyNoInteractions(unitRepository);
     }
 
     @Test

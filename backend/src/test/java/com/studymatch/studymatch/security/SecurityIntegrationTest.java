@@ -478,4 +478,40 @@ class SecurityIntegrationTest {
                 .andExpect(jsonPath("$.error").value(AuthService.INACTIVE_TEACHER_MESSAGE));
         assertThat(session.isInvalid()).isTrue();
     }
+
+    @Test
+    @DisplayName("Desativar tira as UCs ao docente; inativo não pode ser editado; reativado volta sem UCs")
+    void deactivatedTeacherLosesUnitsAndCannotBeEdited() throws Exception {
+        // Teacher who teaches one unit
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "ATIV1", "UC do docente desativado"));
+        Teacher teacher = savedTeacher("doc.ucs@studymatch.pt");
+        String url = "/api/teachers/" + teacher.getIdTeacher();
+        mockMvc.perform(put(url + "/units").with(as(ADMIN)).contentType(MediaType.APPLICATION_JSON)
+                        .content("[" + unit.getIdUnit() + "]"))
+                .andExpect(status().isOk());
+
+        // Deactivated: the response already has no units
+        mockMvc.perform(patch(url + "/deactivate").with(as(ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.curricularUnits.length()").value(0));
+
+        // While inactive, editing the data or the units gives 409 and changes nothing
+        mockMvc.perform(put(url).with(as(ADMIN)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameTeacher\":\"Outro Nome\",\"emailTeacher\":\"doc.ucs@studymatch.pt\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Não é possível editar um docente inativo. Ative-o primeiro."));
+        mockMvc.perform(put(url + "/units").with(as(ADMIN)).contentType(MediaType.APPLICATION_JSON)
+                        .content("[" + unit.getIdUnit() + "]"))
+                .andExpect(status().isConflict());
+        // Still listed, as inactive, with the same name
+        mockMvc.perform(get(url).with(as(ADMIN)))
+                .andExpect(jsonPath("$.nameTeacher").value("Docente Ativacao"))
+                .andExpect(jsonPath("$.active").value(false));
+
+        // Activated again: no units come back
+        mockMvc.perform(patch(url + "/activate").with(as(ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.curricularUnits.length()").value(0));
+    }
 }

@@ -338,4 +338,16 @@ class TeacherControllerTest {
                 .andExpect(jsonPath("$[0].active").value(true))
                 .andExpect(jsonPath("$[1].active").value(false));
     }
+
+    @Test
+    @DisplayName("PUT /api/teachers/{id} of an inactive teacher returns 409 with { error }")
+    void updateInactiveTeacher() throws Exception {
+        // The service refuses: teacher 1 is inactive
+        when(teacherService.updateTeacher(eq(1L), any(TeacherRequest.class))).thenThrow(new ResponseStatusException(
+                HttpStatus.CONFLICT, "Não é possível editar um docente inativo. Ative-o primeiro."));
+
+        mockMvc.perform(put("/api/teachers/1").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Não é possível editar um docente inativo. Ative-o primeiro."));
+    }
 }
