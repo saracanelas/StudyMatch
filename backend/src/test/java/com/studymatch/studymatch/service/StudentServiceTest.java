@@ -31,6 +31,7 @@ class StudentServiceTest {
 
     private StudentRepository studentRepository;
     private CourseRepository courseRepository;
+    private EnrollmentService enrollmentService;
     private StudentService service;
     private static final String PASSWORD = "Password123";
     // The course every request() sends; it exists in the mocked repository (the course is required, issue #106)
@@ -42,9 +43,10 @@ class StudentServiceTest {
         courseRepository = Mockito.mock(CourseRepository.class);
         adminRepository = Mockito.mock(AdminRepository.class);
         teacherRepository = Mockito.mock(TeacherRepository.class);
+        enrollmentService = Mockito.mock(EnrollmentService.class);
         // The real e-mail check, over the mocked repositories of the three kinds of account
         service = new StudentService(studentRepository, courseRepository,
-                new AccountEmails(adminRepository, teacherRepository, studentRepository));
+                new AccountEmails(adminRepository, teacherRepository, studentRepository), enrollmentService);
         when(studentRepository.save(any(Student.class))).thenAnswer(inv -> inv.getArgument(0));
         when(courseRepository.findById(1L)).thenReturn(Optional.of(LEI));
     }
@@ -250,5 +252,96 @@ class StudentServiceTest {
 
         // In neither case is the student saved
         verify(studentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("setActive(false) deactivates the student, removes them from their units and keeps their data")
+    void deactivate() {
+        // Student 1 exists and is active (every student starts active)
+        Student ana = student(1L, "2024001", "ana@x.pt");
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+
+        Student result = service.setActive(1L, false);
+
+        // Inactive now; number, name and e-mail are not touched
+        assertFalse(result.isActive());
+        assertEquals("2024001", result.getNumberStudent());
+        assertEquals("ana@x.pt", result.getEmailStudent());
+        // She leaves every unit (the enrollment service keeps the history: preferences, quiz, grades)
+        verify(enrollmentService).removeStudentFromAllUnits("2024001");
+    }
+
+    @Test
+    @DisplayName("setActive(true) activates an inactive student again, without associating them with the units again")
+    void activate() {
+        // Student 1 was deactivated before
+        Student ana = student(1L, "2024001", "ana@x.pt");
+        ana.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+
+        // Active again, so they can log in again
+        assertTrue(service.setActive(1L, true).isActive());
+        // The units are not touched: the administrator reactivates her in each unit
+        verifyNoInteractions(enrollmentService);
+    }
+
+    @Test
+    @DisplayName("Deactivating a student who is already inactive is not an error")
+    void deactivateTwice() {
+        // Student 1 is already inactive (e.g. the admin clicked twice)
+        Student ana = student(1L, "2024001", "ana@x.pt");
+        ana.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+
+        // Nothing is thrown and the student stays inactive
+        assertFalse(service.setActive(1L, false).isActive());
+    }
+
+    @Test
+    @DisplayName("setActive returns 404 for a student that does not exist")
+    void setActiveUnknownStudent() {
+        // There is no student 99
+        when(studentRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.setActive(99L, false));
+
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("isDeactivated is true only for an existing student who was deactivated")
+    void isDeactivated() {
+        // Student 1 is active, student 2 inactive, student 3 does not exist
+        Student active = student(1L, "2024001", "ana@x.pt");
+        Student inactive = student(2L, "2024002", "rui@x.pt");
+        inactive.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(active));
+        when(studentRepository.findById(2L)).thenReturn(Optional.of(inactive));
+        when(studentRepository.findById(3L)).thenReturn(Optional.empty());
+
+        assertFalse(service.isDeactivated(1L));
+        assertTrue(service.isDeactivated(2L));
+        // A missing student is not "deactivated" (the security tests use a student id that is not in the database)
+        assertFalse(service.isDeactivated(3L));
+    }
+
+    @Test
+    @DisplayName("updateStudent refuses an inactive student with 409 and changes nothing")
+    void updateInactiveStudent() {
+        // Ana is inactive; the request tries to change her number and e-mail
+        Student ana = student(1L, "2024001", "ana@x.pt");
+        ana.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.updateStudent(1L, request("2024999", "novo@x.pt")));
+
+        // 409 with a message that says what to do
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        assertEquals("Não é possível editar um estudante inativo. Ative-o primeiro.", e.getReason());
+        // Nothing changed
+        assertEquals("2024001", ana.getNumberStudent());
+        assertEquals("ana@x.pt", ana.getEmailStudent());
+        assertNull(ana.getPasswordStudent());
     }
 }

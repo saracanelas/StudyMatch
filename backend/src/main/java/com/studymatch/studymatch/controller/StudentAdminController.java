@@ -59,13 +59,40 @@ public class StudentAdminController {
     }
 
     /**
-     * PUT /api/students/{id} - changes the data of a student, or returns 400 (no course) / 404 / 409 with an
-     * error message.
+     * PUT /api/students/{id} - changes the data of a student, or returns 400 (no course) / 404 / 409 (number or
+     * e-mail taken, or inactive student, who must be activated first) with an error message.
      */
     @PutMapping("/{id}")
     public ResponseEntity<?> updateStudent(@PathVariable Long id, @Valid @RequestBody StudentRequest updatedStudent) {
         try {
             return ResponseEntity.ok(studentService.updateStudent(id, updatedStudent));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
+     * PATCH /api/students/{id}/deactivate - administrator: deactivates a student, who can no longer log in or use
+     * the system (data, enrollments and grades are kept) and cannot be edited while inactive.
+     * Returns the updated student, or 404.
+     */
+    @PatchMapping("/{id}/deactivate")
+    public ResponseEntity<?> deactivateStudent(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(studentService.setActive(id, false));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
+     * PATCH /api/students/{id}/activate - administrator: activates a student again, who can log in again.
+     * Returns the updated student, or 404.
+     */
+    @PatchMapping("/{id}/activate")
+    public ResponseEntity<?> activateStudent(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(studentService.setActive(id, true));
         } catch (ResponseStatusException e) {
             return errorResponse(e);
         }

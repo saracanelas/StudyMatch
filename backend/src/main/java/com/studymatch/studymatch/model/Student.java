@@ -76,6 +76,13 @@ public class Student {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Double gradeAverage;
 
+    // False when the administrator deactivates the student: they can no longer log in or use the system.
+    // Only changed through the activate / deactivate endpoints. The default keeps the students created before
+    // this column existed active
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean active = true;
+
 
     /**
      * Empty constructor required by JPA.
@@ -205,5 +212,19 @@ public class Student {
 
      public void setPasswordStudent(String passwordStudent) {
         this.passwordStudent = passwordStudent;
+    }
+
+    /**
+     * Returns true if the student is active, i.e. can log in and use the system.
+     */
+    public boolean isActive() {
+        return active;
+    }
+
+    /**
+     * Activates (true) or deactivates (false) the student.
+     */
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }

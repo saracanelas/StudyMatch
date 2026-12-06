@@ -68,7 +68,7 @@ public class StudentCurricularUnitService {
     /**
      * Enrolls a student in a curricular unit without a grade.
      * Fails with 400 if an id is missing, 404 if the student or unit does not exist
-     * and 409 if the student is already enrolled in that unit.
+     * and 409 if the student is already enrolled in that unit or was deactivated (they must be activated first).
      */
     @Transactional
     public StudentCurricularUnit enroll(Long idStudent, Long idUnit) {
@@ -76,6 +76,10 @@ public class StudentCurricularUnitService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indique o estudante e a UC");
         }
         Student student = findStudentOrThrow(idStudent);
+        if (!student.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    student.getNameStudent() + " está desativado(a). Ative-o(a) primeiro.");
+        }
         CurricularUnit unit = findUnitOrThrow(idUnit);
         if (enrollmentRepository.existsByStudent_IdStudentAndCurricularUnit_IdUnit(idStudent, idUnit)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,

@@ -93,6 +93,19 @@ class StudentCurricularUnitServiceTest {
     }
 
     @Test
+    @DisplayName("enroll fails with 409 for a deactivated student and saves nothing")
+    void enrollDeactivatedStudent() {
+        // Ana was deactivated by the administrator
+        ana.setActive(false);
+
+        ResponseStatusException e = fails(() -> service.enroll(1L, 2L));
+
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        assertEquals("Ana está desativado(a). Ative-o(a) primeiro.", e.getReason());
+        verify(enrollmentRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("enroll fails with 400 when an id is missing")
     void enrollMissingIds() {
         assertEquals(HttpStatus.BAD_REQUEST, fails(() -> service.enroll(null, 2L)).getStatusCode());
