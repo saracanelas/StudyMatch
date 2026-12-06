@@ -39,10 +39,11 @@ public class GroupController {
     /**
      * POST /api/units/{idUnit}/groups - forms the groups with the current data and saves them (201).
      * 409 if they were already saved, 404 without unit or configuration, 400 if the unit has no students.
+     * Only the teacher of the unit: the administrator consults and deletes, but does not form groups (issue #94).
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
+    @PreAuthorize("@access.teachesUnit(#idUnit)")
     public SavedGroupsResponse saveGroups(@PathVariable Long idUnit) {
         return groupService.saveGroups(idUnit);
     }

@@ -5,9 +5,7 @@ import Toast from "./components/Toast";
 import CatalogPage from "./pages/CatalogPage";
 import CourseFormPage from "./pages/CourseFormPage";
 import GroupConfigurationPage from "./pages/GroupConfigurationPage";
-import RolePreferencePage from "./pages/RolePreferencePage";
 import SavedGroupsPage from "./pages/SavedGroupsPage";
-import StudentGroupPage from "./pages/StudentGroupPage";
 import UnitStudentsPage from "./pages/UnitStudentsPage";
 import StudentFormPage from "./pages/StudentFormPage";
 import StudentsPage from "./pages/StudentsPage";
@@ -21,8 +19,7 @@ import UnitFormPage from "./pages/UnitFormPage";
  * shows the overview pages inside the sidebar layout and opens the create / edit forms as full pages.
  */
 export default function AdminMenu({ adminEmail, onLogout }) {
-    // Open page in the sidebar: "catalog" (Cursos e UCs), "students", "teachers", "unitStudents", "groups", "savedGroups",
-    // "rolePreferences" or "studentGroup"
+    // Open page in the sidebar: "catalog" (Cursos e UCs), "students", "teachers", "unitStudents", "groups" or "savedGroups"
     const [section, setSection] = useState("catalog");
     // Open form: null, or { type: "course" | "unit" | "student"| "teacher", id } (id is null when creating)
     const [form, setForm] = useState(null);
@@ -203,13 +200,9 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                     ) : section === "unitStudents" ? (
                         <UnitStudentsPage units={units} students={students} onNotify={showToast} />
                     ) : section === "groups" ? (
-                        <GroupConfigurationPage units={units} onNotify={showToast} />
+                        <GroupConfigurationPage units={units} onNotify={showToast} isAdmin />
                     ) : section === "savedGroups" ? (
-                        <SavedGroupsPage units={units} onNotify={showToast} />
-                    ) : section === "rolePreferences" ? (
-                        <RolePreferencePage onNotify={showToast} />
-                    ) : section === "studentGroup" ? (
-                        <StudentGroupPage />
+                        <SavedGroupsPage units={units} onNotify={showToast} isAdmin />
                     ) : (
                         <StudentsPage
                             students={students}

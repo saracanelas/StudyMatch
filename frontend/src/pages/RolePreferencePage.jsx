@@ -12,8 +12,6 @@ import { Button, Card, CountPill, ErrorBanner, Notice, PageHeader, SectionTitle,
 import { cx } from "../components/cx";
 import { BellIcon, CheckIcon, ChevronDownIcon, InfoIcon } from "../components/Icons";
 
-const STUDENT_NUMBER_PATTERN = /^[A-Za-z0-9]{1,20}$/;
-
 /** Returns a copy of `list` with the item at `from` moved to position `to`. */
 function moveItem(list, from, to) {
     const copy = [...list];
@@ -25,11 +23,10 @@ function moveItem(list, from, to) {
 /**
  * Questionnaire where a student orders the roles of an assignment from most to least wanted.
  * The student only sees the units they belong to whose group configuration is open, and their notifications.
+ * `studentNumber` is always the one of the logged-in student.
  */
-export default function RolePreferencePage({ studentNumber: loggedInNumber, onNotify }) {
-    const [studentNumber, setStudentNumber] = useState("");
-    const [activeStudent, setActiveStudent] = useState(null); // number confirmed with "Entrar"
-    const [isLoadingStudent, setIsLoadingStudent] = useState(Boolean(loggedInNumber));
+export default function RolePreferencePage({ studentNumber, onNotify }) {
+    const [isLoadingStudent, setIsLoadingStudent] = useState(true);
     const [units, setUnits] = useState([]);
     const [notifications, setNotifications] = useState([]);
     const [selectedUnitId, setSelectedUnitId] = useState("");
@@ -39,14 +36,11 @@ export default function RolePreferencePage({ studentNumber: loggedInNumber, onNo
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [error, setError] = useState("");
 
-    const currentStudent = loggedInNumber ?? activeStudent;
-
     const unreadCount = notifications.filter((notification) => !notification.read).length;
 
     useEffect(() => {
-        if (!loggedInNumber) return undefined;
         let cancelled = false;
-        Promise.all([getOpenUnitsForStudent(loggedInNumber, GROUP_MODES.ROLES), getNotifications(loggedInNumber)])
+        Promise.all([getOpenUnitsForStudent(studentNumber, GROUP_MODES.ROLES), getNotifications(studentNumber)])
             .then(([openUnits, studentNotifications]) => {
                 if (cancelled) return;
                 setUnits(openUnits);
@@ -55,33 +49,11 @@ export default function RolePreferencePage({ studentNumber: loggedInNumber, onNo
             .catch((err) => { if (!cancelled) setError(err.message); })
             .finally(() => { if (!cancelled) setIsLoadingStudent(false); });
         return () => { cancelled = true; };
-    }, [loggedInNumber]);
-
-    /** Loads the open units and the notifications of the typed student number. */
-    async function handleEnter(event) {
-        event.preventDefault();
-        setError("");
-        setRanking(null);
-        setSelectedUnitId("");
-        const number = studentNumber.trim();
-        if (!STUDENT_NUMBER_PATTERN.test(number)) {
-            setError("O número de aluno só pode ter letras e números (máximo 20)");
-            return;
-        }
-        try {
-            const [openUnits, studentNotifications] = await Promise.all([getOpenUnitsForStudent(number, GROUP_MODES.ROLES), getNotifications(number)]);
-            setUnits(openUnits);
-            setNotifications(studentNotifications);
-            setActiveStudent(number);
-        } catch (err) {
-            setActiveStudent(null);
-            setError(err.message);
-        }
-    }
+    }, [studentNumber]);
 
     async function handleMarkAsRead(notificationId) {
         try {
-            const updated = await markNotificationAsRead(currentStudent, notificationId);
+            const updated = await markNotificationAsRead(studentNumber, notificationId);
             setNotifications((current) => current.map((n) => (n.idNotification === notificationId ? updated : n)));
         } catch (err) {
             onNotify("error", err.message);
@@ -96,7 +68,7 @@ export default function RolePreferencePage({ studentNumber: loggedInNumber, onNo
         if (!unitId) return;
         try {
             const roles = await getAvailableRoles(unitId);
-            const savedRanking = await getRolePreference(unitId, currentStudent);
+            const savedRanking = await getRolePreference(unitId, studentNumber);
             // Use the saved order only if it still matches the current roles of the assignment
             const savedIsCurrent =
                 savedRanking && savedRanking.length === roles.length && roles.every((role) => savedRanking.includes(role));
@@ -135,7 +107,7 @@ export default function RolePreferencePage({ studentNumber: loggedInNumber, onNo
         setError(validationError ?? "");
         if (validationError) return;
         try {
-            const saved = await submitRolePreference(selectedUnitId, currentStudent, ranking);
+            const saved = await submitRolePreference(selectedUnitId, studentNumber, ranking);
             setRanking(saved);
             onNotify("success", hasSubmitted ? "Preferências atualizadas com sucesso." : "Preferências submetidas com sucesso.");
             setHasSubmitted(true);
@@ -152,37 +124,13 @@ export default function RolePreferencePage({ studentNumber: loggedInNumber, onNo
                 title="Preferências de roles"
             />
 
-            {!loggedInNumber && (
-                <Card className="mt-6">
-                    <form onSubmit={handleEnter} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                        <label className="block flex-1">
-                            <span className="mb-2 block text-sm font-medium">Número de aluno</span>
-                            <input
-                                value={studentNumber}
-                                maxLength={20}
-                                placeholder="Ex.: 2024001"
-                                onChange={(event) => {
-                                    setStudentNumber(event.target.value);
-                                    setActiveStudent(null);
-                                    setRanking(null);
-                                }}
-                                className="h-12 w-full rounded-lg border border-line bg-field px-3.5 text-[15px] outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/15"
-                            />
-                        </label>
-                        <Button type="submit" variant="primary" size="lg">
-                            Entrar
-                        </Button>
-                    </form>
-                </Card>
-            )}
-
             <div className="mt-4">
                 <ErrorBanner message={error} />
             </div>
 
             {isLoadingStudent && <p className="py-12 text-center text-sm text-muted">A carregar os seus dados…</p>}
 
-            {currentStudent && !isLoadingStudent && (
+            {!isLoadingStudent && (
                 <div className="mt-2 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
                     <Card className="space-y-4">
                         <h2 className="flex items-center gap-2.5 text-base font-semibold">

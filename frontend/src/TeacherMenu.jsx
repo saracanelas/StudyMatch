@@ -43,9 +43,9 @@ export default function TeacherMenu({ user, onLogout }) {
             </div>
         );
     } else if (section === "groups") {
-        page = <GroupConfigurationPage units={units} onNotify={showToast} canDelete={false} />;
+        page = <GroupConfigurationPage units={units} onNotify={showToast} />;
     } else if (section === "savedGroups") {
-        page = <SavedGroupsPage units={units} onNotify={showToast} canDelete={false} />;
+        page = <SavedGroupsPage units={units} onNotify={showToast} />;
     } else {
         page = (
             <div className="mx-auto max-w-[1180px]">

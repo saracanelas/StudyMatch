@@ -66,9 +66,9 @@ function GroupCard({ group, isColdStart }) {
  * Page where the teacher forms and saves the groups of a curricular unit and consults them. With roles it shows the
  * role of each member; in cold start mode it shows first a preview of the groups formed from the quiz profiles, and
  * then the profile of each member. Once saved the groups are final: only the administrator can delete them so they
- * are formed again.
+ * are formed again. With `isAdmin` the page only consults and deletes: forming the groups is the teacher's work.
  */
-export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
+export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
     const [selectedUnitId, setSelectedUnitId] = useState("");
     const [saved, setSaved] = useState(null); // { savedAt, groups } of the selected unit
     const [configuration, setConfiguration] = useState(null); // { mode, ... }, or null without configuration
@@ -143,7 +143,7 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
         try {
             await deleteSavedGroups(selectedUnitId);
             setSaved({ savedAt: null, groups: [] });
-            onNotify("success", "Grupos eliminados. Já podem ser formados de novo.");
+            onNotify("success", "Grupos eliminados. O docente da UC já os pode formar de novo.");
             if (isColdStart) {
                 await loadPreview(selectedUnitId);
             }
@@ -158,7 +158,11 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
         <div className="mx-auto max-w-[1180px]">
             <PageHeader
                 title="Grupos formados"
-                description="Forme e guarde os grupos de uma UC como resultado final e consulte os alunos e a role (ou o perfil do quiz) de cada um."
+                description={
+                    isAdmin
+                        ? "Consulte os grupos guardados de cada UC, com os alunos e a role (ou o perfil do quiz) de cada um, e elimine-os se for preciso."
+                        : "Forme e guarde os grupos de uma UC como resultado final e consulte os alunos e a role (ou o perfil do quiz) de cada um."
+                }
             />
 
             <Card className="mt-6">
@@ -195,19 +199,28 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
                                 {answeredQuiz} de {preview.numberOfStudents} aluno(s) responderam ao quiz inicial.
                             </strong>{" "}
                             {preview.studentsWithoutQuiz.length > 0
-                                ? "Os que ainda não responderam entram sem perfil e preenchem os lugares que sobram. Se puder, espere que respondam antes de guardar."
+                                ? "Os que ainda não responderam entram sem perfil e preenchem os lugares que sobram." +
+                                  (isAdmin ? "" : " Se puder, espere que respondam antes de guardar.")
                                 : "Os grupos abaixo são os que vão ser guardados."}
                         </Notice>
                     )}
-                    <Notice icon={InfoIcon}>
-                        Ao guardar, os grupos são formados com os dados atuais e passam a ser o resultado final: os alunos
-                        passam a ver o seu grupo e os colegas (nunca {isColdStart ? "os perfis do quiz" : "as roles"}).
-                    </Notice>
-                    <div className="flex justify-end border-t border-line pt-5">
-                        <Button variant="primary" onClick={handleSave} disabled={isSaving}>
-                            <CheckIcon size={16} strokeWidth={2.4} /> {isSaving ? "A formar os grupos…" : "Formar e guardar grupos"}
-                        </Button>
-                    </div>
+                    {isAdmin ? (
+                        <Notice icon={InfoIcon}>
+                            Os grupos são formados e guardados pelo docente da UC. Depois de guardados aparecem aqui.
+                        </Notice>
+                    ) : (
+                        <>
+                            <Notice icon={InfoIcon}>
+                                Ao guardar, os grupos são formados com os dados atuais e passam a ser o resultado final: os alunos
+                                passam a ver o seu grupo e os colegas (nunca {isColdStart ? "os perfis do quiz" : "as roles"}).
+                            </Notice>
+                            <div className="flex justify-end border-t border-line pt-5">
+                                <Button variant="primary" onClick={handleSave} disabled={isSaving}>
+                                    <CheckIcon size={16} strokeWidth={2.4} /> {isSaving ? "A formar os grupos…" : "Formar e guardar grupos"}
+                                </Button>
+                            </div>
+                        </>
+                    )}
                 </Card>
             )}
 
@@ -235,7 +248,7 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
                             <GroupCard key={group.groupNumber} group={group} isColdStart={isColdStart} />
                         ))}
                     </div>
-                    {canDelete && (
+                    {isAdmin && (
                         <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-xs text-muted">
                                 Ação reservada ao administrador: eliminar para formar os grupos de novo.
@@ -250,7 +263,8 @@ export default function SavedGroupsPage({ units, onNotify, canDelete = true }) {
 
             {!selectedUnitId && (
                 <p className="mt-5 flex items-center gap-2 text-xs text-muted">
-                    <InfoIcon size={14} /> Escolha uma UC para ver ou guardar os seus grupos.
+                    <InfoIcon size={14} />
+                    {isAdmin ? "Escolha uma UC para ver os seus grupos." : "Escolha uma UC para ver ou guardar os seus grupos."}
                 </p>
             )}
         </div>
