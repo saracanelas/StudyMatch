@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,7 @@ public class StudentCurricularUnitController {
      * GET /api/units/{id}/enrollments - lists the students enrolled in a curricular unit, with their grades.
      */
     @GetMapping("/units/{id}/enrollments")
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#id)")
     public ResponseEntity<?> getEnrollmentsOfUnit(@PathVariable Long id) {
         try {
             return ResponseEntity.ok(studentCurricularUnitService.getEnrollmentsOfUnit(id));
@@ -79,6 +81,7 @@ public class StudentCurricularUnitController {
      * Returns 400 if the grade is not between 0 and 20 and 404 if the enrollment does not exist.
      */
     @PutMapping("/enrollments/{id}/grade")
+    @PreAuthorize("hasRole('TEACHER') and @access.teachesUnitOfEnrollment(#id)")
     public ResponseEntity<?> setGrade(@PathVariable Long id, @RequestBody GradeRequest request) {
         try {
             return ResponseEntity.ok(studentCurricularUnitService.setGrade(id, request.grade()));
