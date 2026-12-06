@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createEnrollment, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, setEnrollmentGrade, unenrollStudent } from "./api";
+import { activateTeacher, createEnrollment, deactivateTeacher, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, setEnrollmentGrade, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
 import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
@@ -99,6 +99,39 @@ export default function AdminMenu({ adminEmail, onLogout }) {
 
     const handleUnenroll = (enrollment) =>
         changeEnrollments(() => unenrollStudent(enrollment.id), "Inscrição anulada.");
+
+    // ---------- Teachers: activate / deactivate ----------
+
+    /** Asks for confirmation, deactivates the teacher and confirms it afterwards. */
+    async function handleDeactivateTeacher(teacher) {
+        const confirmed = window.confirm(
+            `Tem a certeza que pretende desativar o docente ${teacher.name}?
+
+` +
+                "O docente deixa de conseguir iniciar sessão e, se tiver uma sessão aberta, perde o acesso. " +
+                "Os seus dados e UCs são mantidos e pode voltar a ativá-lo."
+        );
+        if (!confirmed) return;
+        try {
+            await deactivateTeacher(teacher.id);
+            showToast("success", `Docente ${teacher.name} desativado. Já não consegue aceder ao sistema.`);
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
+
+    /** Asks for confirmation and activates the teacher again. */
+    async function handleActivateTeacher(teacher) {
+        if (!window.confirm(`Ativar o docente ${teacher.name}? Volta a conseguir iniciar sessão.`)) return;
+        try {
+            await activateTeacher(teacher.id);
+            showToast("success", `Docente ${teacher.name} ativado. Já pode voltar a iniciar sessão.`);
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
 
     const handleLoadError = useCallback((error) => showToast("error", error.message), [showToast]);
 
@@ -231,6 +264,8 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                             lastUpdated={lastUpdated}
                             onNewTeacher={() => setForm({ type: "teacher", id: null })}
                             onEditTeacher={(id) => setForm({ type: "teacher", id })}
+                            onDeactivateTeacher={handleDeactivateTeacher}
+                            onActivateTeacher={handleActivateTeacher}
                         />
                     ) : section === "unitStudents" ? (
                         <UnitStudentsPage units={units} students={students} onNotify={showToast} />

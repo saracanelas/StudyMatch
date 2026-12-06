@@ -9,9 +9,10 @@ export default function Login({ onLogin }) {
     const [password, setPassword] = useState("");
     const location = useLocation();
 
-    // Shows a notice when the user was sent here because the session expired
+    // Shows a notice when the user was sent here because the session ended
+    // (with the server's reason when there is one, e.g. a deactivated teacher account)
     const [error, setError] = useState(
-        location.state?.expired ? "A sua sessão expirou. Inicie sessão novamente." : ""
+        location.state?.expired ? location.state.reason || "A sua sessão expirou. Inicie sessão novamente." : ""
     );
     const [isSubmitting, setIsSubmitting] = useState(false);
 

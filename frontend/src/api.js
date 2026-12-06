@@ -3,7 +3,8 @@ const BASE_URL = "/api"; // Vite forwards /api to the backend (see vite.config.j
 // Function that handles an expired session (registered by App.jsx)
 let sessionExpiredHandler = null;
 
-/** Registers what to do when the server answers 401 (session expired or missing). */
+/** Registers what to do when the server answers 401 (session expired or missing). The handler receives the server's
+ * message, e.g. that the teacher account was deactivated. */
 export function setSessionExpiredHandler(handler) {
     sessionExpiredHandler = handler;
 }
@@ -15,7 +16,8 @@ async function fetchApi(path, options) {
         ...options,
     });
     if (response.status === 401 && sessionExpiredHandler) {
-        sessionExpiredHandler();
+        const data = await response.clone().json().catch(() => ({}));
+        sessionExpiredHandler(data.error);
     }
     return response;
 }
@@ -68,12 +70,13 @@ const adminFromApi = (admin) => ({
     email: admin.emailAdmin,
 });
 
-/** Teacher: { id, name, email, unitIds }. */
+/** Teacher: { id, name, email, unitIds, active }. */
 const teacherFromApi = (teacher) => ({
     id: teacher.idTeacher,
     name: teacher.nameTeacher,
     email: teacher.emailTeacher,
     unitIds: (teacher.curricularUnits ?? []).map((unit) => unit.idUnit),
+    active: teacher.active ?? true,
 });
 
 const teacherToApi = (teacher) => ({
@@ -273,6 +276,16 @@ export async function updateTeacher(id, teacher) {
         body: JSON.stringify(teacherToApi(teacher)),
     });
     return teacherFromApi(updatedTeacher);
+}
+
+/** Deactivates a teacher: they can no longer log in, and an open session ends on its next request. */
+export async function deactivateTeacher(id) {
+    return teacherFromApi(await sendRequest(`/teachers/${id}/deactivate`, { method: "PATCH" }));
+}
+
+/** Activates a teacher again, so they can log in again. */
+export async function activateTeacher(id) {
+    return teacherFromApi(await sendRequest(`/teachers/${id}/activate`, { method: "PATCH" }));
 }
 
 /** Returns the curricular units taught by a teacher. */

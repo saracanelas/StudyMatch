@@ -8,8 +8,30 @@ const PAGE_SIZE = 7;
 
 const formatTime = (date) => date?.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
 
-/** "Docentes" page: searchable, paginated list of teachers and the UCs they teach, with buttons to create and edit them. */
-export default function TeachersPage({ teachers, units, isLoading, loadError, lastUpdated, onNewTeacher, onEditTeacher }) {
+/** Pill with the state of a teacher: "Ativo" (green) or "Inativo" (grey). */
+function StatusPill({ active }) {
+    return active ? (
+        <span className="rounded-md bg-mint px-2 py-0.5 text-[11px] font-medium text-mint-ink">Ativo</span>
+    ) : (
+        <span className="rounded-md bg-page px-2 py-0.5 text-[11px] font-medium text-muted">Inativo</span>
+    );
+}
+
+/**
+ * "Docentes" page: searchable, paginated list of teachers, the UCs they teach and whether they are active, with
+ * buttons to create, edit, deactivate and activate them (the confirmations are asked by AdminMenu).
+ */
+export default function TeachersPage({
+    teachers,
+    units,
+    isLoading,
+    loadError,
+    lastUpdated,
+    onNewTeacher,
+    onEditTeacher,
+    onDeactivateTeacher,
+    onActivateTeacher,
+}) {
     const [query, setQuery] = useState("");
     const [page, setPage] = useState(1);
 
@@ -17,8 +39,11 @@ export default function TeachersPage({ teachers, units, isLoading, loadError, la
     /** The units taught by a teacher, as { id, name, code } objects. */
     const unitsOf = (teacher) => teacher.unitIds.map((id) => unitsById.get(id)).filter(Boolean);
 
+    const activeCount = teachers.filter((teacher) => teacher.active).length;
     const visibleTeachers = teachers
-        .filter((teacher) => matchesQuery(query, teacher.name, teacher.email, ...unitsOf(teacher).map((unit) => unit.code)))
+        .filter((teacher) =>
+            matchesQuery(query, teacher.name, teacher.email, teacher.active ? "ativo" : "inativo", ...unitsOf(teacher).map((unit) => unit.code))
+        )
         .sort((a, b) => a.name.localeCompare(b.name, "pt"));
     const pageCount = Math.max(1, Math.ceil(visibleTeachers.length / PAGE_SIZE));
     const currentPage = Math.min(page, pageCount);
@@ -31,7 +56,7 @@ export default function TeachersPage({ teachers, units, isLoading, loadError, la
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                     <h1 className="text-[28px] font-bold tracking-tight">Docentes</h1>
-                    <p className="mt-1 text-sm text-muted">Registe e edite os docentes da plataforma.</p>
+                    <p className="mt-1 text-sm text-muted">Registe, edite, ative e desative os docentes da plataforma.</p>
                 </div>
                 <Button variant="primary" onClick={onNewTeacher}>
                     <PlusIcon size={16} /> Novo docente
@@ -49,11 +74,16 @@ export default function TeachersPage({ teachers, units, isLoading, loadError, la
                     <div className="p-4">
                         <h2 className="flex items-center gap-2.5 text-base font-semibold">
                             Docentes <CountPill tone="sky">{teachers.length}</CountPill>
+                            {activeCount < teachers.length && (
+                                <span className="text-xs font-normal text-muted">
+                                    {activeCount} ativos · {teachers.length - activeCount} inativos
+                                </span>
+                            )}
                         </h2>
                         <SearchInput
                             className="mt-4"
-                            placeholder="Pesquisar por nome, email ou UC..."
-                            aria-label="Pesquisar por nome, email ou UC"
+                            placeholder="Pesquisar por nome, email, UC ou estado..."
+                            aria-label="Pesquisar por nome, email, UC ou estado"
                             value={query}
                             onChange={(event) => {
                                 setQuery(event.target.value);
@@ -63,18 +93,22 @@ export default function TeachersPage({ teachers, units, isLoading, loadError, la
                     </div>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[520px] text-left">
+                        <table className="w-full min-w-[640px] text-left">
                             <thead>
                                 <tr className="border-y border-line text-[10px] font-medium tracking-wide text-muted uppercase">
                                     <th className="py-3 pl-4 font-medium">Docente</th>
-                                    <th className="w-[28%] font-medium">Email</th>
-                                    <th className="w-[22%] font-medium">UCs</th>
-                                    <th className="w-[12%] pr-4 font-medium">Ações</th>
+                                    <th className="w-[26%] font-medium">Email</th>
+                                    <th className="w-[18%] font-medium">UCs</th>
+                                    <th className="w-[10%] font-medium">Estado</th>
+                                    <th className="w-[18%] pr-4 font-medium">Ações</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {pageTeachers.map((teacher) => (
-                                    <tr key={teacher.id} className="border-b border-line text-[13px] transition-colors last:border-b-0 hover:bg-page/60">
+                                    <tr
+                                        key={teacher.id}
+                                        className={`border-b border-line text-[13px] transition-colors last:border-b-0 hover:bg-page/60 ${teacher.active ? "" : "text-muted"}`}
+                                    >
                                         <td className="py-3.5 pl-4">
                                             <div className="flex items-center gap-3">
                                                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-rose text-[11px] font-semibold text-rose-ink">
@@ -87,8 +121,30 @@ export default function TeachersPage({ teachers, units, isLoading, loadError, la
                                         <td className="max-w-0 pr-3 text-xs text-muted" title={unitsOf(teacher).map((unit) => unit.name).join(", ") || undefined}>
                                             <p className="truncate">{unitsOf(teacher).map((unit) => unit.code).join(", ") || "—"}</p>
                                         </td>
+                                        <td>
+                                            <StatusPill active={teacher.active} />
+                                        </td>
                                         <td className="pr-4">
-                                            <EditPill onClick={() => onEditTeacher(teacher.id)} />
+                                            <div className="flex items-center gap-1.5">
+                                                <EditPill onClick={() => onEditTeacher(teacher.id)} />
+                                                {teacher.active ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onDeactivateTeacher(teacher)}
+                                                        className="rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600 hover:brightness-95"
+                                                    >
+                                                        Desativar
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onActivateTeacher(teacher)}
+                                                        className="rounded-md bg-sky px-2 py-1 text-xs font-medium text-sky-ink hover:brightness-95"
+                                                    >
+                                                        Ativar
+                                                    </button>
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -113,7 +169,7 @@ export default function TeachersPage({ teachers, units, isLoading, loadError, la
             <div className="mt-5 flex flex-col gap-2 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
                 <p className="flex items-center gap-2">
                     <InfoIcon size={14} />
-                    Use “Editar” para alterar os dados de um docente e as UCs que leciona.
+                    Use “Editar” para alterar os dados de um docente e as UCs que leciona. Um docente inativo não consegue aceder ao sistema.
                 </p>
                 {lastUpdated && <p className="text-subtle">Atualizado hoje, às {formatTime(lastUpdated)}</p>}
             </div>
