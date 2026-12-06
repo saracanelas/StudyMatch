@@ -376,6 +376,44 @@ export async function unenrollStudent(enrollmentId) {
 /** Modes of a group configuration, as the backend names them (GroupFormationMode). */
 export const GROUP_MODES = { ROLES: "ROLES", COLD_START: "COLD_START" };
 
+// ---------- Group assignments (trabalhos) ----------
+/** States of a group assignment; one of a past academic year always comes as ARCHIVED. */
+export const ASSIGNMENT_STATUS = { OPEN: "OPEN", GROUPS_FORMED: "GROUPS_FORMED", ARCHIVED: "ARCHIVED" };
+
+/**
+ * Teacher / administrator: the assignments of a curricular unit, newest academic year first. Each one is
+ * { idAssignment, idUnit, codeUnit, nameUnit, academicYear, name, status, createdAt, createdBy, mode, groupSize,
+ * numberOfGroups }. Without `includeArchived` only the open assignments of the current year come.
+ */
+export async function getUnitAssignments(unitId, includeArchived = false) {
+    const query = includeArchived ? "?includeArchived=true" : "";
+    return sendRequest(`/units/${unitId}/assignments${query}`);
+}
+
+/** Teacher of the unit: creates an assignment in the current academic year and returns it. */
+export async function createAssignment(unitId, name) {
+    return sendRequest(`/units/${unitId}/assignments`, {
+        method: "POST",
+        body: JSON.stringify({ name }),
+    });
+}
+
+/** Teacher of the unit: gives the assignment a new name and returns it. */
+export async function renameAssignment(assignmentId, name) {
+    return sendRequest(`/assignments/${assignmentId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+    });
+}
+
+/** Teacher of the unit: archives the assignment (from then on it can only be consulted) and returns it. */
+export async function archiveAssignment(assignmentId) {
+    return sendRequest(`/assignments/${assignmentId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: ASSIGNMENT_STATUS.ARCHIVED }),
+    });
+}
+
 /** Keeps only what the pages use of a configuration; mode is ROLES for configurations made before cold start. */
 function toConfiguration(configuration) {
     return {
@@ -385,9 +423,9 @@ function toConfiguration(configuration) {
     };
 }
 
-/** Returns { mode, numberOfStudents, roles } of a curricular unit, or null if it has no configuration yet. */
-export async function getGroupConfiguration(unitId) {
-    const response = await fetchApi(`/units/${unitId}/group-configuration`);
+/** Returns { mode, numberOfStudents, roles } of a group assignment, or null if it has no configuration yet. */
+export async function getGroupConfiguration(assignmentId) {
+    const response = await fetchApi(`/assignments/${assignmentId}/group-configuration`);
     if (response.status === 404) {
         return null;
     }
@@ -398,12 +436,12 @@ export async function getGroupConfiguration(unitId) {
 }
 
 /**
- * Creates the group configuration of a curricular unit and returns it. Once created it is final.
+ * Creates the group configuration of a group assignment and returns it. Once created it is final.
  * In cold start mode only the number of students is sent, without roles.
  */
-export async function createGroupConfiguration(unitId, configuration) {
+export async function createGroupConfiguration(assignmentId, configuration) {
     const isColdStart = configuration.mode === GROUP_MODES.COLD_START;
-    const savedConfiguration = await sendRequest(`/units/${unitId}/group-configuration`, {
+    const savedConfiguration = await sendRequest(`/assignments/${assignmentId}/group-configuration`, {
         method: "POST",
         body: JSON.stringify({
             numberOfStudents: configuration.numberOfStudents,
@@ -415,29 +453,29 @@ export async function createGroupConfiguration(unitId, configuration) {
 }
 
 /**
- * Teacher / administrator: the groups of a cold start unit formed from the quiz profiles, without saving them, as
+ * Teacher / administrator: the groups of a cold start assignment formed from the quiz profiles, without saving them, as
  * { numberOfGroups, studentsWithoutQuiz, groups: [{ groupNumber, members }] }. The role of each member is their
  * profile (a QUIZ_ROLES key), or null if they did not answer the quiz.
  */
-export async function getColdStartDistribution(unitId) {
-    return sendRequest(`/units/${unitId}/cold-start-distribution`);
+export async function getColdStartDistribution(assignmentId) {
+    return sendRequest(`/assignments/${assignmentId}/cold-start-distribution`);
 }
 
 /**
  * Teacher / administrator: how many students already submitted their role preferences for the configuration of
- * a unit (0 in cold start mode). Shown before deleting the configuration.
+ * an assignment (0 in cold start mode). Shown before deleting the configuration.
  */
-export async function getPreferenceCount(unitId) {
-    const { count } = await sendRequest(`/units/${unitId}/group-configuration/preference-count`);
+export async function getPreferenceCount(assignmentId) {
+    const { count } = await sendRequest(`/assignments/${assignmentId}/group-configuration/preference-count`);
     return count;
 }
 
 /**
- * Teacher of the unit / administrator: deletes the group configuration of a unit, every student answer and the
- * saved groups. The students of the unit are notified.
+ * Teacher of the unit / administrator: deletes the group configuration of an assignment, every student answer and
+ * the saved groups. The students of the unit are notified.
  */
-export async function deleteGroupConfiguration(unitId) {
-    await sendRequest(`/units/${unitId}/group-configuration`, { method: "DELETE" });
+export async function deleteGroupConfiguration(assignmentId) {
+    await sendRequest(`/assignments/${assignmentId}/group-configuration`, { method: "DELETE" });
 }
 
 // ---------- Students of a curricular unit ----------
@@ -481,13 +519,13 @@ export async function reactivateStudent(unitId, studentNumber) {
 
 // ---------- Student area ----------
 /**
- * Returns the units of the student whose group configuration is open. With `mode` (e.g. GROUP_MODES.ROLES) only the
- * units configured in that mode: the role preferences page leaves out the cold start units, which have no roles.
+ * Returns the group assignments of the student this academic year that already have a configuration and are not
+ * archived, sorted by unit code. With `mode` (e.g. GROUP_MODES.ROLES) only the assignments configured in that mode:
+ * the role preferences page leaves out the cold start ones, which have no roles.
  */
-export async function getOpenUnitsForStudent(studentNumber, mode) {
+export async function getStudentAssignments(studentNumber, mode) {
     const query = mode ? `?mode=${encodeURIComponent(mode)}` : "";
-    const units = await sendRequest(`/students/${encodeURIComponent(studentNumber)}/units${query}`);
-    return units.map(curricularUnitFromApi);
+    return sendRequest(`/students/${encodeURIComponent(studentNumber)}/assignments${query}`);
 }
 
 /** Returns the notifications of the student, newest first. */
@@ -503,14 +541,14 @@ export async function markNotificationAsRead(studentNumber, notificationId) {
 }
 
 // ---------- Role preferences ----------
-/** Returns the roles a student can rank in the assignment of a curricular unit. */
-export async function getAvailableRoles(unitId) {
-    return sendRequest(`/units/${unitId}/roles`);
+/** Returns the roles a student can rank in a group assignment. */
+export async function getAvailableRoles(assignmentId) {
+    return sendRequest(`/assignments/${assignmentId}/roles`);
 }
 
-/** Returns the roles a student already ranked for the unit, or null if they have not submitted yet. */
-export async function getRolePreference(unitId, studentNumber) {
-    const response = await fetchApi(`/units/${unitId}/role-preferences/${encodeURIComponent(studentNumber)}`);
+/** Returns the roles a student already ranked in the assignment, or null if they have not submitted yet. */
+export async function getRolePreference(assignmentId, studentNumber) {
+    const response = await fetchApi(`/assignments/${assignmentId}/role-preferences/${encodeURIComponent(studentNumber)}`);
     if (response.status === 404) {
         return null;
     }
@@ -527,8 +565,8 @@ export async function getRolePreference(unitId, studentNumber) {
 }
 
 /** Submits or updates the ranking of roles of a student and returns the saved ranking. */
-export async function submitRolePreference(unitId, studentNumber, rankedRoles) {
-    const saved = await sendRequest(`/units/${unitId}/role-preferences/${encodeURIComponent(studentNumber)}`, {
+export async function submitRolePreference(assignmentId, studentNumber, rankedRoles) {
+    const saved = await sendRequest(`/assignments/${assignmentId}/role-preferences/${encodeURIComponent(studentNumber)}`, {
         method: "PUT",
         body: JSON.stringify({ rankedRoles }),
     });
@@ -554,28 +592,28 @@ export async function submitQuiz(studentNumber, answers) {
 
 // ---------- Saved groups ----------
 /**
- * Teacher / administrator: the saved groups of a unit, as { savedAt, groups: [{ groupNumber, gradeAverage, members }] }.
+ * Teacher / administrator: the saved groups of an assignment, as { savedAt, groups: [{ groupNumber, gradeAverage, members }] }.
  * Each member has { studentNumber, nameStudent, gradeAverage, role, preferenceRank }; role is null for a student
  * left over, who has no role. `groups` is empty if the groups were not saved yet.
  */
-export async function getSavedGroups(unitId) {
-    return sendRequest(`/units/${unitId}/groups`);
+export async function getSavedGroups(assignmentId) {
+    return sendRequest(`/assignments/${assignmentId}/groups`);
 }
 
 /** Teacher: forms the groups with the current data and saves them as the final result. Returns them. */
-export async function saveGroups(unitId) {
-    return sendRequest(`/units/${unitId}/groups`, { method: "POST" });
+export async function saveGroups(assignmentId) {
+    return sendRequest(`/assignments/${assignmentId}/groups`, { method: "POST" });
 }
 
-/** Administrator: deletes the saved groups of a unit, so they can be formed again. */
-export async function deleteSavedGroups(unitId) {
-    await sendRequest(`/units/${unitId}/groups`, { method: "DELETE" });
+/** Teacher of the unit / administrator: deletes the saved groups of an assignment, so they can be formed again. */
+export async function deleteSavedGroups(assignmentId) {
+    await sendRequest(`/assignments/${assignmentId}/groups`, { method: "DELETE" });
 }
 
 /**
- * Student: their group in a unit, as { groupNumber, members: [{ studentNumber, nameStudent }] }.
+ * Student: their group in an assignment, as { groupNumber, members: [{ studentNumber, nameStudent }] }.
  * The response never has roles. Throws with the server message when the groups were not formed yet.
  */
-export async function getStudentGroup(unitId, studentNumber) {
-    return sendRequest(`/units/${unitId}/groups/students/${encodeURIComponent(studentNumber)}`);
+export async function getStudentGroup(assignmentId, studentNumber) {
+    return sendRequest(`/assignments/${assignmentId}/groups/students/${encodeURIComponent(studentNumber)}`);
 }

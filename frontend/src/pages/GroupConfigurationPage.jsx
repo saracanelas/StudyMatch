@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { GROUP_MODES, createGroupConfiguration, deleteGroupConfiguration, getGroupConfiguration, getPreferenceCount, getUnitStudents } from "../api";
-import { Button, Card, ErrorBanner, Field, Notice, PageHeader, SectionTitle, SelectField } from "../components/ui";
+import { Button, Card, ErrorBanner, Field, Notice, PageHeader, SectionTitle } from "../components/ui";
 import { BookIcon, CheckIcon, GroupsIcon, InfoIcon } from "../components/Icons";
 import { cx } from "../components/cx";
+import AssignmentPicker from "../components/AssignmentPicker";
+import { assignmentLabel, isArchived } from "../components/assignments";
 
 const MIN_STUDENTS = 2;
 const MAX_STUDENTS = 10;
@@ -66,15 +68,17 @@ function ModeChooser({ value, onChange }) {
 }
 
 /**
- * Page where the teacher picks a curricular unit and chooses how its groups are formed: by roles (number of
- * students and the role of each member) or in cold start mode (only the number of students).
+ * Page where the teacher picks a curricular unit and one of its group assignments (trabalhos), and chooses how the
+ * groups of that assignment are formed: by roles (number of students and the role of each member) or in cold start
+ * mode (only the number of students).
  * A configuration cannot be changed once submitted: the teacher of the unit or the administrator deletes it (with
  * every student answer and the saved groups) so a new one can be created (issue #104). With `isAdmin` the page
- * only consults and deletes: creating is the teacher's work.
+ * only consults and deletes: creating is the teacher's work. An archived assignment can only be consulted.
+ * `initialSelection` ({ unitId, assignmentId }) opens the page with an assignment already chosen.
  */
-export default function GroupConfigurationPage({ units, onNotify, isAdmin = false }) {
-    const [selectedUnitId, setSelectedUnitId] = useState("");
-    const [savedConfiguration, setSavedConfiguration] = useState(null); // null = unit has no configuration
+export default function GroupConfigurationPage({ units, onNotify, isAdmin = false, initialSelection = null }) {
+    const [assignment, setAssignment] = useState(null); // the chosen assignment, or null
+    const [savedConfiguration, setSavedConfiguration] = useState(null); // null = assignment has no configuration
     const [studentsInUnit, setStudentsInUnit] = useState(0);
     const [mode, setMode] = useState(GROUP_MODES.ROLES);
     const [numberOfStudents, setNumberOfStudents] = useState(MIN_STUDENTS);
@@ -83,7 +87,8 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formError, setFormError] = useState("");
 
-    const selectedUnit = units.find((unit) => String(unit.id) === String(selectedUnitId));
+    const assignmentId = assignment?.idAssignment;
+    const archived = isArchived(assignment);
     const maxStudents = Math.min(MAX_STUDENTS, Math.max(studentsInUnit, MIN_STUDENTS));
     const isColdStart = mode === GROUP_MODES.COLD_START;
 
@@ -94,15 +99,18 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
         setFormError("");
     }
 
-    /** Selects a unit and loads its configuration and how many students it has. */
-    async function handleSelectUnit(unitId) {
-        setSelectedUnitId(unitId);
+    /** Selects an assignment and loads its configuration and how many students its unit has this year. */
+    async function handleSelectAssignment(selected) {
+        setAssignment(selected);
         setSavedConfiguration(null);
         resetForm();
-        if (!unitId) return;
+        if (!selected) return;
         setIsLoading(true);
         try {
-            const [configuration, students] = await Promise.all([getGroupConfiguration(unitId), getUnitStudents(unitId)]);
+            const [configuration, students] = await Promise.all([
+                getGroupConfiguration(selected.idAssignment),
+                getUnitStudents(selected.idUnit),
+            ]);
             setSavedConfiguration(configuration);
             setStudentsInUnit(students.length);
         } catch (error) {
@@ -153,7 +161,7 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
         if (!confirmed) return;
         setIsSubmitting(true);
         try {
-            const saved = await createGroupConfiguration(selectedUnitId, {
+            const saved = await createGroupConfiguration(assignmentId, {
                 mode,
                 numberOfStudents: Number(numberOfStudents),
                 roles: roles.map((role) => role.trim()),
@@ -178,14 +186,14 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
      */
     async function handleDelete() {
         try {
-            let message = "A configuração e os grupos desta UC serão eliminados.";
+            let message = "A configuração e os grupos deste trabalho serão eliminados.";
             if (savedConfiguration.mode !== GROUP_MODES.COLD_START) {
-                const count = await getPreferenceCount(selectedUnitId);
+                const count = await getPreferenceCount(assignmentId);
                 const answered = count === 1 ? "1 aluno já indicou preferências." : `${count} alunos já indicaram preferências.`;
                 message = `${answered} A configuração, as preferências e os grupos serão eliminados.`;
             }
             if (!window.confirm(`${message} Os alunos da UC serão notificados. Deseja eliminar?`)) return;
-            await deleteGroupConfiguration(selectedUnitId);
+            await deleteGroupConfiguration(assignmentId);
             setSavedConfiguration(null);
             resetForm();
             onNotify(
@@ -205,30 +213,41 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
                 title="Configuração de grupos"
                 description={
                     isAdmin
-                        ? "Consulte, para cada UC, a configuração de grupos criada pelo docente e elimine-a se for preciso."
-                        : "Defina, para cada UC, quantos alunos tem cada grupo e se os grupos são formados por roles ou pelo quiz inicial (cold start)."
+                        ? "Consulte, para cada trabalho, a configuração de grupos criada pelo docente e elimine-a se for preciso."
+                        : "Defina, para cada trabalho, quantos alunos tem cada grupo e se os grupos são formados por roles ou pelo quiz inicial (cold start)."
                 }
             />
 
             <Card className="mt-6">
-                <SelectField label="Unidade curricular" value={selectedUnitId} onChange={(event) => handleSelectUnit(event.target.value)}>
-                    <option value="">Escolha uma unidade curricular</option>
-                    {units.map((unit) => (
-                        <option key={unit.id} value={unit.id}>
-                            {unit.code} · {unit.name}
-                        </option>
-                    ))}
-                </SelectField>
+                <AssignmentPicker
+                    units={units}
+                    onChange={handleSelectAssignment}
+                    onError={(message) => onNotify("error", message)}
+                    initialSelection={initialSelection}
+                />
             </Card>
 
             {isLoading && <p className="py-12 text-center text-sm text-muted">A carregar a configuração…</p>}
 
-            {selectedUnit && !isLoading && savedConfiguration && (
+            {assignment && !isLoading && archived && (
+                <div className="mt-4">
+                    <Notice icon={InfoIcon}>
+                        O trabalho “{assignment.name}” ({assignment.academicYear}) está arquivado: a configuração só pode ser
+                        consultada.
+                    </Notice>
+                </div>
+            )}
+
+            {assignment && !isLoading && savedConfiguration && (
                 <Card className="mt-4 space-y-6">
                     <SectionTitle
                         title="Configuração submetida"
-                        aside={`${selectedUnit.code} · final`}
-                        description="Esta configuração não pode ser alterada. Para a mudar, elimine-a (juntamente com as preferências dos alunos e os grupos) e crie uma nova."
+                        aside={`${assignmentLabel(assignment)} · final`}
+                        description={
+                            archived
+                                ? "Configuração com que os grupos deste trabalho foram formados."
+                                : "Esta configuração não pode ser alterada. Para a mudar, elimine-a (juntamente com as preferências dos alunos e os grupos) e crie uma nova."
+                        }
                     />
                     <div className="flex items-center gap-3 rounded-lg bg-page px-4 py-3">
                         <span className="grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">
@@ -258,27 +277,31 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
                             </ol>
                         </div>
                     )}
-                    <div className="flex justify-end border-t border-line pt-5">
-                        <Button variant="danger" onClick={handleDelete}>Eliminar configuração</Button>
-                    </div>
+                    {!archived && (
+                        <div className="flex justify-end border-t border-line pt-5">
+                            <Button variant="danger" onClick={handleDelete}>Eliminar configuração</Button>
+                        </div>
+                    )}
                 </Card>
             )}
 
-            {selectedUnit && !isLoading && !savedConfiguration && isAdmin && (
+            {assignment && !isLoading && !savedConfiguration && (isAdmin || archived) && (
                 <Card className="mt-4">
                     <Notice icon={InfoIcon}>
-                        A UC {selectedUnit.code} ainda não tem configuração de grupos. A configuração é criada pelo docente da UC.
+                        {archived
+                            ? `O trabalho “${assignment.name}” não tem configuração de grupos.`
+                            : `O trabalho “${assignment.name}” ainda não tem configuração de grupos. A configuração é criada pelo docente da UC.`}
                     </Notice>
                 </Card>
             )}
 
-            {selectedUnit && !isLoading && !savedConfiguration && !isAdmin && (
+            {assignment && !isLoading && !savedConfiguration && !isAdmin && !archived && (
                 <form onSubmit={handleSubmit} noValidate>
                     <Card className="mt-4 space-y-6">
                         <SectionTitle
                             title="Nova configuração"
                             aside={`${studentsInUnit} aluno(s) na UC`}
-                            description="Esta UC ainda não tem configuração de grupos. Depois de submetida, os alunos são notificados."
+                            description={`O trabalho “${assignment.name}” ainda não tem configuração de grupos. Depois de submetida, os alunos da UC são notificados.`}
                         />
                         {studentsInUnit < MIN_STUDENTS && (
                             <Notice tone="rose" icon={InfoIcon}>
@@ -332,12 +355,12 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
                 </form>
             )}
 
-            {!selectedUnitId && (
+            {!assignment && !isLoading && (
                 <p className="mt-5 flex items-center gap-2 text-xs text-muted">
                     <InfoIcon size={14} />
                     {isAdmin
-                        ? "Escolha uma UC para ver a sua configuração de grupos."
-                        : "Escolha uma UC para ver ou criar a sua configuração de grupos."}
+                        ? "Escolha uma UC e um trabalho para ver a sua configuração de grupos."
+                        : "Escolha uma UC e um trabalho para ver ou criar a sua configuração de grupos. Os trabalhos criam-se em “Trabalhos”."}
                 </p>
             )}
         </div>

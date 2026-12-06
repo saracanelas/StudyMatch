@@ -1,50 +1,52 @@
 import { useEffect, useState } from "react";
-import { getOpenUnitsForStudent, getStudentGroup } from "../api";
+import { getStudentAssignments, getStudentGroup } from "../api";
 import { Card, ErrorBanner, Notice, PageHeader, SectionTitle, SelectField } from "../components/ui";
 import { initials } from "../components/format";
 import { InfoIcon } from "../components/Icons";
+import { assignmentLabel } from "../components/assignments";
 
 /**
- * Page where a student sees their group in a curricular unit and who their colleagues are.
+ * Page where a student sees their group in a group assignment (trabalho) of this academic year and who their
+ * colleagues are. Each assignment has its own groups.
  * Roles are never shown: the endpoint used does not even send them.
  * `studentNumber` is always the one of the logged-in student.
  */
 export default function StudentGroupPage({ studentNumber }) {
-    const [isLoadingUnits, setIsLoadingUnits] = useState(true);
-    const [units, setUnits] = useState([]);
-    const [selectedUnitId, setSelectedUnitId] = useState("");
+    const [isLoadingAssignments, setIsLoadingAssignments] = useState(true);
+    const [assignments, setAssignments] = useState([]);
+    const [selectedId, setSelectedId] = useState("");
     const [group, setGroup] = useState(null);
     const [error, setError] = useState("");
     const [info, setInfo] = useState("");
 
     useEffect(() => {
         let cancelled = false;
-        getOpenUnitsForStudent(studentNumber)
-            .then((openUnits) => {
-                if (!cancelled) setUnits(openUnits);
+        getStudentAssignments(studentNumber)
+            .then((studentAssignments) => {
+                if (!cancelled) setAssignments(studentAssignments);
             })
             .catch((err) => {
                 if (!cancelled) setError(err.message);
             })
             .finally(() => {
-                if (!cancelled) setIsLoadingUnits(false);
+                if (!cancelled) setIsLoadingAssignments(false);
             });
         return () => { cancelled = true; };
     }, [studentNumber]);
 
-    /** Loads the student's group in the chosen unit. */
-    async function handleOpenUnit(unitId) {
-        setSelectedUnitId(unitId);
+    /** Loads the student's group in the chosen assignment. */
+    async function handleOpenAssignment(assignmentId) {
+        setSelectedId(assignmentId);
         setGroup(null);
         setError("");
         setInfo("");
-        if (!unitId) return;
+        if (!assignmentId) return;
         try {
-            setGroup(await getStudentGroup(unitId, studentNumber));
+            setGroup(await getStudentGroup(assignmentId, studentNumber));
         } catch (err) {
             // "not formed yet" is expected while the teacher has not saved the groups: shown as information
             if (err.message.includes("ainda não foram formados")) {
-                setInfo(err.message + ". Volte mais tarde.");
+                setInfo(err.message + ". Volta mais tarde.");
             } else {
                 setError(err.message);
             }
@@ -55,24 +57,25 @@ export default function StudentGroupPage({ studentNumber }) {
         <div className="mx-auto max-w-[880px]">
             <PageHeader
                 title="O meu grupo"
+                description="Vê o teu grupo e os teus colegas em cada trabalho de grupo."
             />
 
             <div className="mt-4">
                 <ErrorBanner message={error} />
             </div>
 
-            {isLoadingUnits && <p className="py-12 text-center text-sm text-muted">A carregar as unidades curriculares…</p>}
+            {isLoadingAssignments && <p className="py-12 text-center text-sm text-muted">A carregar os trabalhos…</p>}
 
-            {!isLoadingUnits && (
+            {!isLoadingAssignments && (
                 <Card className="mt-2 space-y-5">
-                    {units.length === 0 ? (
-                        <Notice icon={InfoIcon}>Não tem nenhuma unidade curricular com trabalho de grupo.</Notice>
+                    {assignments.length === 0 ? (
+                        <Notice icon={InfoIcon}>Não tens nenhum trabalho de grupo este ano letivo.</Notice>
                     ) : (
-                        <SelectField label="Unidade curricular" value={selectedUnitId} onChange={(event) => handleOpenUnit(event.target.value)}>
-                            <option value="">Escolha uma unidade curricular</option>
-                            {units.map((unit) => (
-                                <option key={unit.id} value={unit.id}>
-                                    {unit.code} · {unit.name}
+                        <SelectField label="Trabalho" value={selectedId} onChange={(event) => handleOpenAssignment(event.target.value)}>
+                            <option value="">Escolhe um trabalho</option>
+                            {assignments.map((assignment) => (
+                                <option key={assignment.idAssignment} value={assignment.idAssignment}>
+                                    {assignmentLabel(assignment)}
                                 </option>
                             ))}
                         </SelectField>
