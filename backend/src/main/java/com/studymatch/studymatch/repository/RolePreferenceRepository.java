@@ -20,6 +20,11 @@ public interface RolePreferenceRepository extends JpaRepository<RolePreference, 
     List<RolePreference> findByGroupConfigurationIdConfiguration(Long idConfiguration);
 
     /**
+     * Counts the preferences submitted for the given group configuration (one per student).
+     */
+    long countByGroupConfigurationIdConfiguration(Long idConfiguration);
+
+    /**
      * Deletes every preference submitted for the given group configuration.
      */
     void deleteByGroupConfigurationIdConfiguration(Long idConfiguration);

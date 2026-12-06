@@ -60,15 +60,17 @@ public class SecurityConfig {
                 .requestMatchers("/api/units", "/api/units/*").hasRole(ADMIN)
 
                 // Group configuration
-                .requestMatchers(HttpMethod.GET, "/api/units/*/group-configuration").hasAnyRole(ADMIN, TEACHER)
+                // (teachers only in the units they teach, checked with @PreAuthorize)
+                .requestMatchers(HttpMethod.GET, "/api/units/*/group-configuration",
+                                 "/api/units/*/group-configuration/preference-count").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers(HttpMethod.POST, "/api/units/*/group-configuration").hasRole(TEACHER)
-                .requestMatchers(HttpMethod.DELETE, "/api/units/*/group-configuration").hasRole(ADMIN)
+                .requestMatchers(HttpMethod.DELETE, "/api/units/*/group-configuration").hasAnyRole(ADMIN, TEACHER)
 
                 // Groups
                 .requestMatchers(HttpMethod.GET, "/api/units/*/groups/students/*").hasRole(STUDENT)
                 .requestMatchers(HttpMethod.GET, "/api/units/*/groups").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers(HttpMethod.POST, "/api/units/*/groups").hasRole(TEACHER)
-                .requestMatchers(HttpMethod.DELETE, "/api/units/*/groups").hasRole(ADMIN)
+                .requestMatchers(HttpMethod.DELETE, "/api/units/*/groups").hasAnyRole(ADMIN, TEACHER)
 
                 // Student area (also checked with @PreAuthorize: students can only access their own data)
                 .requestMatchers("/api/units/*/role-preferences/*").hasRole(STUDENT)
