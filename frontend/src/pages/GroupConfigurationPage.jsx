@@ -69,9 +69,9 @@ function ModeChooser({ value, onChange }) {
  * Page where the teacher picks a curricular unit and chooses how its groups are formed: by roles (number of
  * students and the role of each member) or in cold start mode (only the number of students).
  * A configuration is final once submitted: only the administrator can delete it (with every student answer)
- * so a new one can be created.
+ * so a new one can be created. With `isAdmin` the page only consults and deletes: creating is the teacher's work.
  */
-export default function GroupConfigurationPage({ units, onNotify, canDelete = true }) {
+export default function GroupConfigurationPage({ units, onNotify, isAdmin = false }) {
     const [selectedUnitId, setSelectedUnitId] = useState("");
     const [savedConfiguration, setSavedConfiguration] = useState(null); // null = unit has no configuration
     const [studentsInUnit, setStudentsInUnit] = useState(0);
@@ -181,7 +181,7 @@ export default function GroupConfigurationPage({ units, onNotify, canDelete = tr
             await deleteGroupConfiguration(selectedUnitId);
             setSavedConfiguration(null);
             resetForm();
-            onNotify("success", "Configuração e respostas eliminadas. Já pode criar uma nova.");
+            onNotify("success", "Configuração e respostas eliminadas. O docente da UC já pode criar uma nova.");
         } catch (error) {
             onNotify("error", error.message);
         }
@@ -191,7 +191,11 @@ export default function GroupConfigurationPage({ units, onNotify, canDelete = tr
         <div className="mx-auto max-w-[880px]">
             <PageHeader
                 title="Configuração de grupos"
-                description="Defina, para cada UC, quantos alunos tem cada grupo e se os grupos são formados por roles ou pelo quiz inicial (cold start)."
+                description={
+                    isAdmin
+                        ? "Consulte, para cada UC, a configuração de grupos criada pelo docente e elimine-a se for preciso."
+                        : "Defina, para cada UC, quantos alunos tem cada grupo e se os grupos são formados por roles ou pelo quiz inicial (cold start)."
+                }
             />
 
             <Card className="mt-6">
@@ -227,7 +231,7 @@ export default function GroupConfigurationPage({ units, onNotify, canDelete = tr
                         <Notice icon={BookIcon}>
                             <strong>Cold start (quiz inicial).</strong> Sem roles: os grupos são formados a partir dos perfis do
                             quiz inicial, o mais variados possível. Os alunos que não responderam ao quiz preenchem os lugares que
-                            sobram. Forme e guarde os grupos em “Grupos formados”.
+                            sobram. {isAdmin ? "Os grupos formados aparecem em “Grupos formados”." : "Forme e guarde os grupos em “Grupos formados”."}
                         </Notice>
                     ) : (
                         <div>
@@ -242,16 +246,24 @@ export default function GroupConfigurationPage({ units, onNotify, canDelete = tr
                             </ol>
                         </div>
                     )}
-                    {canDelete && (
-                    <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-xs text-muted">Ação reservada ao administrador.</p>
+                    {isAdmin && (
+                        <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-xs text-muted">Ação reservada ao administrador.</p>
                             <Button variant="danger" onClick={handleDelete}>Eliminar configuração e respostas</Button>
-                    </div>
+                        </div>
                     )}
                 </Card>
             )}
 
-            {selectedUnit && !isLoading && !savedConfiguration && (
+            {selectedUnit && !isLoading && !savedConfiguration && isAdmin && (
+                <Card className="mt-4">
+                    <Notice icon={InfoIcon}>
+                        A UC {selectedUnit.code} ainda não tem configuração de grupos. A configuração é criada pelo docente da UC.
+                    </Notice>
+                </Card>
+            )}
+
+            {selectedUnit && !isLoading && !savedConfiguration && !isAdmin && (
                 <form onSubmit={handleSubmit} noValidate>
                     <Card className="mt-4 space-y-6">
                         <SectionTitle
@@ -313,7 +325,10 @@ export default function GroupConfigurationPage({ units, onNotify, canDelete = tr
 
             {!selectedUnitId && (
                 <p className="mt-5 flex items-center gap-2 text-xs text-muted">
-                    <InfoIcon size={14} /> Escolha uma UC para ver ou criar a sua configuração de grupos.
+                    <InfoIcon size={14} />
+                    {isAdmin
+                        ? "Escolha uma UC para ver a sua configuração de grupos."
+                        : "Escolha uma UC para ver ou criar a sua configuração de grupos."}
                 </p>
             )}
         </div>
