@@ -15,7 +15,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,14 +24,18 @@ public class TeacherService {
 
     private final TeacherRepository teacherRepository;
     private final CurricularUnitRepository curricularUnitRepository;
+    private final AccountEmails accountEmails;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     /**
-     * Receives the repositories used to read and save teachers and to look up their curricular units.
+     * Receives the repositories used to read and save teachers and to look up their curricular units, and the
+     * check that keeps e-mails unique across every kind of account.
      */
-    public TeacherService(TeacherRepository teacherRepository, CurricularUnitRepository curricularUnitRepository) {
+    public TeacherService(TeacherRepository teacherRepository, CurricularUnitRepository curricularUnitRepository,
+                          AccountEmails accountEmails) {
         this.teacherRepository = teacherRepository;
         this.curricularUnitRepository = curricularUnitRepository;
+        this.accountEmails = accountEmails;
     }
 
     /**
@@ -161,17 +164,11 @@ public class TeacherService {
     }
 
     /**
-     * Returns the e-mail of `source` normalized (trimmed, lower case), or fails with 409 if another
-     * teacher already uses it (`ownId` is the id of the teacher being edited, or null).
+     * Returns the e-mail of `source` normalized (trimmed, lower case), or fails with 409 if another account
+     * (administrator, teacher or student) already uses it (`ownId` is the id of the teacher being edited, or null).
      */
     private String checkedEmail(TeacherRequest source, Long ownId) {
-        String email = source.emailTeacher().trim().toLowerCase(Locale.ROOT);
-
-        Teacher sameEmail = teacherRepository.findByEmailTeacher(email);
-        if (sameEmail != null && !sameEmail.getIdTeacher().equals(ownId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe um docente com o email " + email);
-        }
-        return email;
+        return accountEmails.checkAvailable(source.emailTeacher(), AccountEmails.AccountType.TEACHER, ownId);
     }
 
     /**
