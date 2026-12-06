@@ -2,13 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { getTeacherUnits } from "./api";
 import Toast from "./components/Toast";
 import UserLayout, { ShortcutCard } from "./components/UserLayout";
-import { BookIcon, GridIcon, GroupsIcon, InfoIcon } from "./components/Icons";
+import { BookIcon, GridIcon, GroupsIcon, InfoIcon, UsersIcon } from "./components/Icons";
 import { Card, ErrorBanner, Notice, PageHeader } from "./components/ui";
 import GroupConfigurationPage from "./pages/GroupConfigurationPage";
 import SavedGroupsPage from "./pages/SavedGroupsPage";
+import TeacherGradesPage from "./pages/TeacherGradesPage";
 
 const SECTIONS = [
     { section: "home", label: "Início", icon: GridIcon },
+    { section: "students", label: "Alunos e notas", icon: UsersIcon },
     { section: "groups", label: "Configuração de grupos", icon: GroupsIcon },
     { section: "savedGroups", label: "Grupos formados", icon: BookIcon },
 ];
@@ -42,6 +44,8 @@ export default function TeacherMenu({ user, onLogout }) {
                 {isLoading ? <p className="py-12 text-center text-sm text-muted">A carregar as suas UCs…</p> : <ErrorBanner message={loadError} />}
             </div>
         );
+    } else if (section === "students") {
+    page = <TeacherGradesPage units={units} onNotify={showToast} />;
     } else if (section === "groups") {
         page = <GroupConfigurationPage units={units} onNotify={showToast} />;
     } else if (section === "savedGroups") {

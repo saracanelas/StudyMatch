@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class StudentCurricularUnitServiceTest {
@@ -180,5 +181,33 @@ class StudentCurricularUnitServiceTest {
         when(enrollmentRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertEquals(HttpStatus.NOT_FOUND, fails(() -> service.unenroll(99L)).getStatusCode());
+    }
+
+    @Test
+    @DisplayName("getGradesOfStudentNumber returns the units of the student with their grades and the average")
+    void gradesOfStudentNumber() {
+        ana.setGradeAverage(14.0);
+        StudentCurricularUnit graded = new StudentCurricularUnit(ana, sq);
+        graded.setCuGrade(14.0);
+        StudentCurricularUnit notGraded = new StudentCurricularUnit(ana, new CurricularUnit(3L, "AA", "Algoritmos"));
+        when(studentRepository.findByNumberStudent("1")).thenReturn(ana);
+        when(enrollmentRepository.findByStudent_IdStudent(1L)).thenReturn(List.of(graded, notGraded));
+
+        var result = service.getGradesOfStudentNumber("1");
+
+        assertEquals(14.0, result.gradeAverage());
+        assertEquals(2, result.units().size());
+        assertEquals("Algoritmos", result.units().get(0).nameUnit());   // sorted by name
+        assertNull(result.units().get(0).grade());
+        assertEquals("Software Quality", result.units().get(1).nameUnit());
+        assertEquals(14.0, result.units().get(1).grade());
+    }
+
+    @Test
+    @DisplayName("getGradesOfStudentNumber fails with 404 for an unknown student number")
+    void gradesOfUnknownStudentNumber() {
+        when(studentRepository.findByNumberStudent("999")).thenReturn(null);
+
+        assertEquals(HttpStatus.NOT_FOUND, fails(() -> service.getGradesOfStudentNumber("999")).getStatusCode());
     }
 }

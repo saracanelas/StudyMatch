@@ -4,6 +4,7 @@ import { QUIZ_ROLES } from "../data/quizQuestions";
 import { Button, Card, CountPill, ErrorBanner, Notice, PageHeader, SectionTitle, SelectField } from "../components/ui";
 import { formatGrade } from "../components/format";
 import { BookIcon, CheckIcon, GroupsIcon, InfoIcon } from "../components/Icons";
+import { downloadCsv, groupsToCsv } from "../components/exportCsv";
 
 /** "3 de dezembro de 2026, 10:00" */
 function formatDateTime(value) {
@@ -162,6 +163,13 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
         }
     }
 
+    // Exports the saved groups from the selected course unit to a CSV file
+    function handleExport() {
+        const csv = groupsToCsv(saved.groups, isColdStart);
+        downloadCsv(`grupos-${selectedUnit.code}.csv`, csv);
+        onNotify("success", "Ficheiro exportado.");
+    }
+
     const answeredQuiz = preview ? preview.numberOfStudents - preview.studentsWithoutQuiz.length : 0;
 
     return (
@@ -249,10 +257,15 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
 
             {selectedUnit && !isLoading && hasGroups && (
                 <>
-                    <p className="mt-4 text-sm text-muted">
-                        {saved.groups.length} grupo(s) guardado(s) em {formatDateTime(saved.savedAt)}
-                        {isColdStart && " a partir do quiz inicial (cold start)"}.
-                    </p>
+                    <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-sm text-muted">
+                            {saved.groups.length} grupo(s) guardado(s) em {formatDateTime(saved.savedAt)}
+                            {isColdStart && " a partir do quiz inicial (cold start)"}.
+                        </p>
+                        <Button variant="secondary" onClick={handleExport}>
+                            Exportar CSV
+                        </Button>
+                    </div>
                     <div className="mt-3 grid gap-4 lg:grid-cols-2">
                         {saved.groups.map((group) => (
                             <GroupCard key={group.groupNumber} group={group} isColdStart={isColdStart} />
