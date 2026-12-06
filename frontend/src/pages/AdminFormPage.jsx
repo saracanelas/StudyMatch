@@ -42,11 +42,7 @@ export default function AdminFormPage({ admin, onCancel, onSaved }) {
             showRequiredHint
             onClose={onCancel}
             onSubmit={handleSubmit}
-            footerNote={
-                isImporting
-                    ? "A importar… não feche a página até terminar."
-                    : "Os estudantes válidos são criados um a um."
-            }
+            footerNote={isEditing ? "As alterações só são aplicadas ao guardar." : "Os dados só são guardados após a criação."}
             actions={
                 <>
                     <Button size="lg" onClick={onCancel}>Cancelar</Button>

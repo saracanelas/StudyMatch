@@ -8,6 +8,9 @@ export const CSV_TEMPLATE =
 const REQUIRED_COLUMNS = ["numero", "nome", "email", "ano", "curso"];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Largest number of students in one file; the server refuses more. */
+export const MAX_STUDENTS = 500;
+
 /** Today as AAAA-MM-DD in the local time zone, worked out when it is called and not when the module loads. */
 function today() {
     const now = new Date();
@@ -119,6 +122,9 @@ export function readStudents(rows, courses) {
     const missing = REQUIRED_COLUMNS.filter((column) => !header.includes(column));
     if (missing.length > 0) {
         return { students: [], errors: [], fileError: `Faltam colunas obrigatórias: ${missing.join(", ")}.` };
+    }
+    if (dataRows.length > MAX_STUDENTS) {
+        return { students: [], errors: [], fileError: `O ficheiro tem mais de ${MAX_STUDENTS} linhas.` };
     }
     const todayText = today();
 
