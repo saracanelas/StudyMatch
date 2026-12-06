@@ -19,6 +19,10 @@ A API usa sessões (cookie `JSESSIONID`) com três perfis: administrador, docent
 sessão como administrador com as credenciais do ambiente (`adminEmail`, `adminPassword`) e cria ela própria as
 contas de docente e de aluno que usa, com uma palavra-passe de teste gerada em cada execução.
 
+O backend já não cria um administrador por omissão: o primeiro só é criado se a base de dados não tiver nenhum e
+as variáveis `ADMIN_EMAIL` e `ADMIN_PASSWORD` estiverem definidas (ver o README do projeto). Os valores de
+`adminEmail` e `adminPassword` no ambiente têm de ser os de um administrador que exista na base de dados.
+
 **Atenção:** correr a coleção contra o backend ligado à MySQL de desenvolvimento cria dados de teste nessa base
 de dados (UC, curso, docentes, alunos e trabalhos com "Postman" ou "Teste" no nome).
 

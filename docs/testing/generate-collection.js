@@ -114,7 +114,7 @@ function login(name, who, email, password, role, idVariable, extra = {}) {
         desc: `Inicia sessão como **${who}**. A sessão fica num cookie (\`JSESSIONID\`) que o Postman volta a enviar `
             + 'automaticamente nos pedidos seguintes.\n\n'
             + '**Corpo:** `email` e `password`.\n\n'
-            + '**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.',
+            + '**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.',
         pre: extra.pre,
         body: { email, password },
         tests: [status(200), hasFields('message', 'role', 'id', 'name', 'email'),
@@ -483,18 +483,103 @@ const FOLDERS = [
             body: { numberStudent: '{{studentNumber}}', nameStudent: 'Aluno Postman', emailStudent: 'aluno{{suffix}}@studymatch.pt', enrollmentYear: 2024, course: { idCourse: '{{courseId}}' } },
             tests: [status(200), check('Ano atualizado', 'b.enrollmentYear === 2024')],
         }),
+        req('Importar alunos (CSV)', 'POST', '/api/students/import', {
+            desc: 'Cria de uma vez os alunos lidos de um ficheiro CSV no frontend. É tudo ou nada: se uma linha tiver erros, '
+                + 'não é criado nenhum aluno.\n\n'
+                + '**Corpo:** `password` (palavra-passe inicial comum a todos, mínimo 8 caracteres) e `students`, uma lista '
+                + 'de `{ "line": n, "student": { ... } }` em que `line` é a linha no ficheiro (o cabeçalho é a linha 1) e '
+                + '`student` tem os mesmos campos que na criação de um aluno (sem `password`). Máximo 500 alunos.\n\n'
+                + '**Respostas:** 201 `{ "created": n }` · 400 lista vazia, palavra-passe fraca ou linhas inválidas, com '
+                + '`{ "error", "errors": [{ "line", "message" }] }` · 404 curso não existe.',
+            body: {
+                password: '{{testPassword}}',
+                students: [
+                    { line: 2, student: { numberStudent: 'I{{suffix}}1', nameStudent: 'Aluno Importado Um', emailStudent: 'importado{{suffix}}a@studymatch.pt', enrollmentYear: 2024, course: { idCourse: '{{courseId}}' } } },
+                    { line: 3, student: { numberStudent: 'I{{suffix}}2', nameStudent: 'Aluno Importado Dois', emailStudent: 'importado{{suffix}}b@studymatch.pt', enrollmentYear: 2024, course: { idCourse: '{{courseId}}' } } },
+                ],
+            },
+            tests: [status(201), check('Criou 2 alunos', 'b.created === 2')],
+            example: { code: 201, body: { created: 2 } },
+        }),
+        req('Importar alunos com linhas inválidas', 'POST', '/api/students/import', {
+            desc: 'Caso de erro: a linha 2 tem um número que já existe e a linha 3 tem um email inválido. Espera-se 400 com '
+                + 'a lista de erros por linha, e nenhum aluno é criado.',
+            body: {
+                password: '{{testPassword}}',
+                students: [
+                    { line: 2, student: { numberStudent: '{{studentNumber}}', nameStudent: 'Número repetido', emailStudent: 'repetido{{suffix}}@studymatch.pt', enrollmentYear: 2024, course: { idCourse: '{{courseId}}' } } },
+                    { line: 3, student: { numberStudent: 'J{{suffix}}', nameStudent: 'Email inválido', emailStudent: 'mau-email', enrollmentYear: 2024, course: { idCourse: '{{courseId}}' } } },
+                ],
+            },
+            tests: [status(400), errorBody(),
+                check('Erros nas linhas 2 e 3', 'Array.isArray(b.errors) && b.errors.map(e => e.line).join() === "2,3"')],
+            example: { code: 400, body: { error: 'Nenhum estudante foi criado: corrija as linhas indicadas e volte a carregar o ficheiro.',
+                errors: [{ line: 2, message: 'Já existe um estudante com o número T123456' },
+                    { line: 3, message: 'Dados inválidos nos campos: email' }] } },
+        }),
+        req('Importar lista vazia', 'POST', '/api/students/import', {
+            desc: 'Caso de erro: o ficheiro não tem alunos. Espera-se 400.',
+            body: { password: '{{testPassword}}', students: [] },
+            tests: [status(400), errorBody()],
+            example: { code: 400, body: { error: 'O ficheiro não tem estudantes' } },
+        }),
+        req('Criar aluno a desativar', 'POST', '/api/students', {
+            desc: 'Cria um aluno só para testar a desativação (desativar retira o aluno de todas as UC).',
+            body: {
+                numberStudent: 'D{{suffix}}', nameStudent: 'Aluno a Desativar', emailStudent: 'desativar{{suffix}}@studymatch.pt',
+                enrollmentYear: 2023, course: { idCourse: '{{courseId}}' }, password: '{{testPassword}}',
+            },
+            tests: [status(201), save('studentId3', 'idStudent')],
+        }),
+        req('Desativar aluno', 'PATCH', '/api/students/{{studentId3}}/deactivate', {
+            desc: 'Desativa um aluno: deixa de poder iniciar sessão (e perde a sessão aberta no pedido seguinte), sai de '
+                + 'todas as UC e não pode ser editado enquanto estiver inativo. Os dados, inscrições e notas são mantidos, '
+                + 'mas a média não é mostrada.\n\n**Respostas:** 200 aluno atualizado · 404.',
+            tests: [status(200), check('Fica inativo', 'b.active === false'), check('Média escondida', 'b.gradeAverage === null')],
+            example: { code: 200, body: { idStudent: 3, numberStudent: 'D123456', nameStudent: 'Aluno a Desativar',
+                emailStudent: 'desativar123456@studymatch.pt', enrollmentYear: 2023, active: false, gradeAverage: null } },
+        }),
+        req('Atualizar aluno desativado', 'PUT', '/api/students/{{studentId3}}', {
+            desc: 'Caso de erro: um aluno inativo tem de ser ativado antes de ser editado. Espera-se 409.',
+            body: { numberStudent: 'D{{suffix}}', nameStudent: 'Outro Nome', emailStudent: 'desativar{{suffix}}@studymatch.pt', enrollmentYear: 2023, course: { idCourse: '{{courseId}}' } },
+            tests: [status(409), errorBody()],
+        }),
+        req('Perfil de aluno desativado', 'GET', '/api/students/{{studentId3}}/profile', {
+            desc: 'Caso de erro: o perfil de um aluno inativo não é mostrado. Espera-se 409.',
+            tests: [status(409), errorBody()],
+        }),
+        req('Inscrever aluno desativado', 'POST', '/api/enrollments', {
+            desc: 'Caso de erro: um aluno inativo não pode ser inscrito. Espera-se 409.',
+            body: { studentId: '{{studentId3}}', unitId: '{{unitId}}' },
+            tests: [status(409), errorBody()],
+        }),
+        req('Login de aluno desativado', 'POST', '/api/auth/login', {
+            desc: 'Caso de erro: credenciais certas de um aluno desativado. Espera-se 403. Este pedido não altera a sessão '
+                + 'do administrador.',
+            body: { email: 'desativar{{suffix}}@studymatch.pt', password: '{{testPassword}}' },
+            tests: [status(403), errorBody()],
+        }),
+        req('Ativar aluno', 'PATCH', '/api/students/{{studentId3}}/activate', {
+            desc: 'Volta a ativar um aluno, que pode iniciar sessão outra vez (as UC não são repostas).\n\n**Respostas:** 200 · 404.',
+            tests: [status(200), check('Fica ativo', 'b.active === true')],
+        }),
+        req('Ativar aluno que não existe', 'PATCH', '/api/students/999999/activate', {
+            desc: 'Caso de erro: id inexistente. Espera-se 404.',
+            tests: [status(404), errorBody()],
+        }),
     ]),
 
     folder('7. Inscrições e notas', 'Inscrição de alunos (por id) em UC e respetivas notas, usadas para calcular o perfil e a média. '
         + '**Perfil:** ADMIN (as notas só podem ser lançadas pelo docente da UC, ver a pasta 9).', [
         req('Inscrever aluno numa UC', 'POST', '/api/enrollments', {
-            desc: 'Inscreve um aluno numa UC.\n\n**Corpo:** `studentId`, `unitId`.\n\n'
-                + '**Respostas:** 201 · 400 faltam campos · 404 aluno ou UC não existe · 409 já inscrito.',
+            desc: 'Inscreve um aluno numa UC no ano letivo atual (`academicYear`). O aluno pode voltar a inscrever-se na '
+                + 'mesma UC noutro ano; conta a melhor nota.\n\n**Corpo:** `studentId`, `unitId`.\n\n'
+                + '**Respostas:** 201 · 400 faltam campos · 404 aluno ou UC não existe · 409 já inscrito neste ano letivo ou aluno desativado.',
             body: { studentId: '{{studentId}}', unitId: '{{unitId}}' },
-            tests: [status(201), hasFields('idEnrollment'), save('enrollmentId', 'idEnrollment')],
+            tests: [status(201), hasFields('idEnrollment', 'academicYear'), save('enrollmentId', 'idEnrollment')],
         }),
         req('Inscrever aluno já inscrito', 'POST', '/api/enrollments', {
-            desc: 'Caso de erro: o aluno já está inscrito na UC. Espera-se 409.',
+            desc: 'Caso de erro: o aluno já está inscrito na UC neste ano letivo. Espera-se 409.',
             body: { studentId: '{{studentId}}', unitId: '{{unitId}}' },
             tests: [status(409), errorBody()],
         }),
@@ -504,24 +589,27 @@ const FOLDERS = [
             tests: [status(404), errorBody()],
         }),
         req('Listar todas as inscrições', 'GET', '/api/enrollments', {
-            desc: 'Lista todas as inscrições com aluno, UC e nota.\n\n**Respostas:** 200.',
+            desc: 'Lista as inscrições dos alunos ativos, com aluno, UC, ano letivo e nota.\n\n**Respostas:** 200.',
             tests: [status(200), isArray()],
         }),
         req('Listar inscrições da UC', 'GET', '/api/units/{{unitId}}/enrollments', {
-            desc: 'Lista os alunos inscritos numa UC, com as notas (sem email, data de nascimento ou curso). '
+            desc: 'Lista os alunos ativos inscritos numa UC, com o ano letivo e as notas (sem email, data de nascimento ou curso), '
+                + 'do ano mais recente para o mais antigo. '
                 + 'Administrador, ou docente da UC.\n\n**Respostas:** 200 · 403 · 404.',
             tests: [status(200), isArray()],
-            example: { code: 200, body: [{ idEnrollment: 1, idStudent: 1, idUnit: 1, numberStudent: 'T123456', nameStudent: 'Aluno Postman', cuGrade: 15.5 }] },
+            example: { code: 200, body: [{ idEnrollment: 1, idStudent: 1, idUnit: 1, numberStudent: 'T123456', nameStudent: 'Aluno Postman', academicYear: '2026/27', cuGrade: 15.5 }] },
         }),
         req('Listar inscrições do aluno', 'GET', '/api/students/{{studentId}}/enrollments', {
-            desc: 'Lista as UC em que um aluno está inscrito, com as notas.\n\n**Respostas:** 200 · 404.',
+            desc: 'Lista as UC em que um aluno está inscrito, com as notas (lista vazia se o aluno estiver desativado).\n\n**Respostas:** 200 · 404.',
             tests: [status(200), isArray()],
         }),
         forbidden('Lançar nota como administrador', 'PUT', '/api/enrollments/{{enrollmentId}}/grade',
             'o administrador pode ver as notas mas não lançá-las (só o docente da UC).', { grade: 15.5 }),
+        forbidden('Importar notas como administrador', 'POST', '/api/units/{{unitId}}/grades/import',
+            'só o docente da UC importa notas.', { grades: [{ line: 2, numberStudent: '{{studentNumber}}', grade: 15 }] }),
         req('Perfil do aluno', 'GET', '/api/students/{{studentId}}/profile', {
             desc: 'Devolve o perfil do aluno calculado a partir das notas (média ponderada pelos ECTS e notas por UC).\n\n'
-                + '**Respostas:** 200 · 404 aluno não existe · 422 uma das notas é inválida.',
+                + '**Respostas:** 200 · 404 aluno não existe · 409 aluno desativado · 422 uma das notas é inválida.',
             tests: [status(200), hasFields('idStudent', 'numberStudent', 'gradeAverage', 'grades')],
             example: { code: 200, body: { idStudent: 1, numberStudent: 'T123456', gradeAverage: 15.5,
                 grades: [{ idUnit: 1, codeUnit: 'UC123456', nameUnit: 'UC de Teste Postman', ects: 7, grade: 15.5 }] } },
@@ -605,13 +693,45 @@ const FOLDERS = [
             tests: [status(200), check('É o próprio', `b.idTeacher === Number(${v('teacherId')})`)],
         }),
         forbidden('Obter dados de outro docente', 'GET', '/api/teachers/{{teacherId2}}', 'um docente não vê os dados de outro docente.'),
+        req('Importar notas (CSV)', 'POST', '/api/units/{{unitId}}/grades/import', {
+            desc: 'O docente da UC regista as notas lidas de um ficheiro CSV, nas inscrições do ano letivo atual. É tudo '
+                + 'ou nada: se uma linha tiver erros, nenhuma nota é alterada.\n\n'
+                + '**Corpo:** `grades`, uma lista de `{ "line", "numberStudent", "grade" }` (`line` é a linha no ficheiro; o '
+                + 'cabeçalho é a linha 1). Máximo 500 notas.\n\n**Perfil:** TEACHER da UC.\n\n'
+                + '**Respostas:** 200 `{ "imported": n }` · 400 lista vazia ou linhas inválidas, com `{ "error", "errors": '
+                + '[{ "line", "message" }] }` · 403 não leciona a UC · 404 UC não existe.',
+            body: { grades: [{ line: 2, numberStudent: '{{studentNumber}}', grade: 14 }] },
+            tests: [status(200), check('Importou 1 nota', 'b.imported === 1')],
+            example: { code: 200, body: { imported: 1 } },
+        }),
+        req('Importar notas com linhas inválidas', 'POST', '/api/units/{{unitId}}/grades/import', {
+            desc: 'Caso de erro: a linha 2 tem nota acima de 20, a linha 3 um aluno não inscrito na UC e a linha 4 repete o '
+                + 'aluno da linha 2. Espera-se 400 com os erros por linha, e nenhuma nota é alterada.',
+            body: { grades: [
+                { line: 2, numberStudent: '{{studentNumber}}', grade: 25 },
+                { line: 3, numberStudent: 'NAOINSCRITO', grade: 12 },
+                { line: 4, numberStudent: '{{studentNumber}}', grade: 13 },
+            ] },
+            tests: [status(400), errorBody(),
+                check('Erros nas linhas 2, 3 e 4', 'Array.isArray(b.errors) && b.errors.map(e => e.line).join() === "2,3,4"')],
+            example: { code: 400, body: { error: 'Nenhuma nota foi registada: corrija as linhas indicadas e volte a carregar o ficheiro.',
+                errors: [{ line: 2, message: 'A nota tem de estar entre 0 e 20' },
+                    { line: 3, message: 'O estudante NAOINSCRITO não está inscrito em UC123456 no ano letivo 2026/27' },
+                    { line: 4, message: 'O estudante T123456 já aparece na linha 2' }] } },
+        }),
+        req('Importar notas sem linhas', 'POST', '/api/units/{{unitId}}/grades/import', {
+            desc: 'Caso de erro: o ficheiro não tem notas. Espera-se 400.',
+            body: { grades: [] },
+            tests: [status(400), errorBody()],
+            example: { code: 400, body: { error: 'O ficheiro não tem notas' } },
+        }),
         req('Lançar nota', 'PUT', '/api/enrollments/{{enrollmentId}}/grade', {
             desc: 'O docente da UC regista ou altera a nota de uma inscrição (0 a 20). `{ "grade": null }` apaga a nota.\n\n'
                 + '**Perfil:** TEACHER da UC da inscrição.\n\n'
-                + '**Respostas:** 200 · 400 nota fora de 0–20 · 403 não leciona a UC · 404 inscrição não existe.',
+                + '**Respostas:** 200 · 400 nota fora de 0–20 · 403 não leciona a UC · 404 inscrição não existe · 409 aluno desativado.',
             body: { grade: 15.5 },
             tests: [status(200), check('Nota guardada', 'b.cuGrade === 15.5')],
-            example: { code: 200, body: { idEnrollment: 1, idStudent: 1, idUnit: 1, numberStudent: 'T123456', nameStudent: 'Aluno Postman', cuGrade: 15.5 } },
+            example: { code: 200, body: { idEnrollment: 1, idStudent: 1, idUnit: 1, numberStudent: 'T123456', nameStudent: 'Aluno Postman', academicYear: '2026/27', cuGrade: 15.5 } },
         }),
         req('Lançar nota inválida', 'PUT', '/api/enrollments/{{enrollmentId}}/grade', {
             desc: 'Caso de erro: nota acima de 20. Espera-se 400.',
@@ -740,7 +860,7 @@ const FOLDERS = [
         req('As minhas notas', 'GET', '/api/students/{{studentNumber}}/grades', {
             desc: '"Minhas UCs": as UC em que o aluno está inscrito, com as notas e a média ponderada.\n\n**Respostas:** 200 · 403 outro aluno · 404.',
             tests: [status(200), hasFields('gradeAverage', 'units'), check('Média 15.5', 'b.gradeAverage === 15.5')],
-            example: { code: 200, body: { gradeAverage: 15.5, units: [{ idUnit: 1, codeUnit: 'UC123456', nameUnit: 'UC de Teste Postman', ects: 7, grade: 15.5 }] } },
+            example: { code: 200, body: { gradeAverage: 15.5, units: [{ idUnit: 1, codeUnit: 'UC123456', nameUnit: 'UC de Teste Postman', ects: 7, grade: 15.5, academicYear: '2026/27' }] } },
         }),
         forbidden('Notas de outro aluno', 'GET', '/api/students/{{studentNumber2}}/grades', 'um aluno não vê os dados de outro aluno.'),
         req('Os meus trabalhos', 'GET', '/api/students/{{studentNumber}}/assignments', {
@@ -972,7 +1092,7 @@ const VARIABLES = {
     suffix: '123456', testPassword: 'Pm123456!teste',
     adminSelfId: '1', adminId: '2', teacherSelfId: '1',
     unitId: '1', unitId2: '2', courseId: '1', teacherId: '1', teacherId2: '2',
-    studentId: '1', studentId2: '2', studentSelfId: '1', studentNumber: 'T123456', studentNumber2: 'T123456B',
+    studentId: '1', studentId2: '2', studentId3: '3', studentSelfId: '1', studentNumber: 'T123456', studentNumber2: 'T123456B',
     enrollmentId: '1', assignmentId: '1', assignmentId2: '2', notificationId: '1',
 };
 

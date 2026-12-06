@@ -348,7 +348,7 @@
 								"login"
 							]
 						},
-						"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+						"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
@@ -396,7 +396,7 @@
 										"login"
 									]
 								},
-								"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+								"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
@@ -2514,7 +2514,7 @@
 								"login"
 							]
 						},
-						"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+						"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
@@ -2562,7 +2562,7 @@
 										"login"
 									]
 								},
-								"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+								"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
@@ -3171,6 +3171,627 @@
 							}
 						}
 					]
+				},
+				{
+					"name": "Importar alunos (CSV)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/students/import",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students",
+								"import"
+							]
+						},
+						"description": "Cria de uma vez os alunos lidos de um ficheiro CSV no frontend. É tudo ou nada: se uma linha tiver erros, não é criado nenhum aluno.\n\n**Corpo:** `password` (palavra-passe inicial comum a todos, mínimo 8 caracteres) e `students`, uma lista de `{ \"line\": n, \"student\": { ... } }` em que `line` é a linha no ficheiro (o cabeçalho é a linha 1) e `student` tem os mesmos campos que na criação de um aluno (sem `password`). Máximo 500 alunos.\n\n**Respostas:** 201 `{ \"created\": n }` · 400 lista vazia, palavra-passe fraca ou linhas inválidas, com `{ \"error\", \"errors\": [{ \"line\", \"message\" }] }` · 404 curso não existe.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"password\": \"{{testPassword}}\",\n  \"students\": [\n    {\n      \"line\": 2,\n      \"student\": {\n        \"numberStudent\": \"I{{suffix}}1\",\n        \"nameStudent\": \"Aluno Importado Um\",\n        \"emailStudent\": \"importado{{suffix}}a@studymatch.pt\",\n        \"enrollmentYear\": 2024,\n        \"course\": {\n          \"idCourse\": {{courseId}}\n        }\n      }\n    },\n    {\n      \"line\": 3,\n      \"student\": {\n        \"numberStudent\": \"I{{suffix}}2\",\n        \"nameStudent\": \"Aluno Importado Dois\",\n        \"emailStudent\": \"importado{{suffix}}b@studymatch.pt\",\n        \"enrollmentYear\": 2024,\n        \"course\": {\n          \"idCourse\": {{courseId}}\n        }\n      }\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+									"pm.test(\"Criou 2 alunos\", () => { const b = pm.response.json(); pm.expect(b.created === 2).to.be.true; });",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					],
+					"response": [
+						{
+							"name": "201 Created",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/students/import",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"students",
+										"import"
+									]
+								},
+								"description": "Cria de uma vez os alunos lidos de um ficheiro CSV no frontend. É tudo ou nada: se uma linha tiver erros, não é criado nenhum aluno.\n\n**Corpo:** `password` (palavra-passe inicial comum a todos, mínimo 8 caracteres) e `students`, uma lista de `{ \"line\": n, \"student\": { ... } }` em que `line` é a linha no ficheiro (o cabeçalho é a linha 1) e `student` tem os mesmos campos que na criação de um aluno (sem `password`). Máximo 500 alunos.\n\n**Respostas:** 201 `{ \"created\": n }` · 400 lista vazia, palavra-passe fraca ou linhas inválidas, com `{ \"error\", \"errors\": [{ \"line\", \"message\" }] }` · 404 curso não existe.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"password\": \"{{testPassword}}\",\n  \"students\": [\n    {\n      \"line\": 2,\n      \"student\": {\n        \"numberStudent\": \"I{{suffix}}1\",\n        \"nameStudent\": \"Aluno Importado Um\",\n        \"emailStudent\": \"importado{{suffix}}a@studymatch.pt\",\n        \"enrollmentYear\": 2024,\n        \"course\": {\n          \"idCourse\": {{courseId}}\n        }\n      }\n    },\n    {\n      \"line\": 3,\n      \"student\": {\n        \"numberStudent\": \"I{{suffix}}2\",\n        \"nameStudent\": \"Aluno Importado Dois\",\n        \"emailStudent\": \"importado{{suffix}}b@studymatch.pt\",\n        \"enrollmentYear\": 2024,\n        \"course\": {\n          \"idCourse\": {{courseId}}\n        }\n      }\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"status": "Created",
+							"code": 201,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"created\": 2\n}"
+						}
+					]
+				},
+				{
+					"name": "Importar alunos com linhas inválidas",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/students/import",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students",
+								"import"
+							]
+						},
+						"description": "Caso de erro: a linha 2 tem um número que já existe e a linha 3 tem um email inválido. Espera-se 400 com a lista de erros por linha, e nenhum aluno é criado.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"password\": \"{{testPassword}}\",\n  \"students\": [\n    {\n      \"line\": 2,\n      \"student\": {\n        \"numberStudent\": \"{{studentNumber}}\",\n        \"nameStudent\": \"Número repetido\",\n        \"emailStudent\": \"repetido{{suffix}}@studymatch.pt\",\n        \"enrollmentYear\": 2024,\n        \"course\": {\n          \"idCourse\": {{courseId}}\n        }\n      }\n    },\n    {\n      \"line\": 3,\n      \"student\": {\n        \"numberStudent\": \"J{{suffix}}\",\n        \"nameStudent\": \"Email inválido\",\n        \"emailStudent\": \"mau-email\",\n        \"enrollmentYear\": 2024,\n        \"course\": {\n          \"idCourse\": {{courseId}}\n        }\n      }\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Erros nas linhas 2 e 3\", () => { const b = pm.response.json(); pm.expect(Array.isArray(b.errors) && b.errors.map(e => e.line).join() === \"2,3\").to.be.true; });",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					],
+					"response": [
+						{
+							"name": "400 Bad Request",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/students/import",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"students",
+										"import"
+									]
+								},
+								"description": "Caso de erro: a linha 2 tem um número que já existe e a linha 3 tem um email inválido. Espera-se 400 com a lista de erros por linha, e nenhum aluno é criado.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"password\": \"{{testPassword}}\",\n  \"students\": [\n    {\n      \"line\": 2,\n      \"student\": {\n        \"numberStudent\": \"{{studentNumber}}\",\n        \"nameStudent\": \"Número repetido\",\n        \"emailStudent\": \"repetido{{suffix}}@studymatch.pt\",\n        \"enrollmentYear\": 2024,\n        \"course\": {\n          \"idCourse\": {{courseId}}\n        }\n      }\n    },\n    {\n      \"line\": 3,\n      \"student\": {\n        \"numberStudent\": \"J{{suffix}}\",\n        \"nameStudent\": \"Email inválido\",\n        \"emailStudent\": \"mau-email\",\n        \"enrollmentYear\": 2024,\n        \"course\": {\n          \"idCourse\": {{courseId}}\n        }\n      }\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"status": "Bad Request",
+							"code": 400,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"error\": \"Nenhum estudante foi criado: corrija as linhas indicadas e volte a carregar o ficheiro.\",\n  \"errors\": [\n    {\n      \"line\": 2,\n      \"message\": \"Já existe um estudante com o número T123456\"\n    },\n    {\n      \"line\": 3,\n      \"message\": \"Dados inválidos nos campos: email\"\n    }\n  ]\n}"
+						}
+					]
+				},
+				{
+					"name": "Importar lista vazia",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/students/import",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students",
+								"import"
+							]
+						},
+						"description": "Caso de erro: o ficheiro não tem alunos. Espera-se 400.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"password\": \"{{testPassword}}\",\n  \"students\": []\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					],
+					"response": [
+						{
+							"name": "400 Bad Request",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/students/import",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"students",
+										"import"
+									]
+								},
+								"description": "Caso de erro: o ficheiro não tem alunos. Espera-se 400.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"password\": \"{{testPassword}}\",\n  \"students\": []\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"status": "Bad Request",
+							"code": 400,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"error\": \"O ficheiro não tem estudantes\"\n}"
+						}
+					]
+				},
+				{
+					"name": "Criar aluno a desativar",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/students",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students"
+							]
+						},
+						"description": "Cria um aluno só para testar a desativação (desativar retira o aluno de todas as UC).",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"numberStudent\": \"D{{suffix}}\",\n  \"nameStudent\": \"Aluno a Desativar\",\n  \"emailStudent\": \"desativar{{suffix}}@studymatch.pt\",\n  \"enrollmentYear\": 2023,\n  \"course\": {\n    \"idCourse\": {{courseId}}\n  },\n  \"password\": \"{{testPassword}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+									"if (pm.response.code < 300) { pm.collectionVariables.set(\"studentId3\", pm.response.json().idStudent); }",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Desativar aluno",
+					"request": {
+						"method": "PATCH",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/students/{{studentId3}}/deactivate",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students",
+								"{{studentId3}}",
+								"deactivate"
+							]
+						},
+						"description": "Desativa um aluno: deixa de poder iniciar sessão (e perde a sessão aberta no pedido seguinte), sai de todas as UC e não pode ser editado enquanto estiver inativo. Os dados, inscrições e notas são mantidos, mas a média não é mostrada.\n\n**Respostas:** 200 aluno atualizado · 404."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+									"pm.test(\"Fica inativo\", () => { const b = pm.response.json(); pm.expect(b.active === false).to.be.true; });",
+									"pm.test(\"Média escondida\", () => { const b = pm.response.json(); pm.expect(b.gradeAverage === null).to.be.true; });",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					],
+					"response": [
+						{
+							"name": "200 OK",
+							"originalRequest": {
+								"method": "PATCH",
+								"header": [],
+								"url": {
+									"raw": "{{baseUrl}}/api/students/{{studentId3}}/deactivate",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"students",
+										"{{studentId3}}",
+										"deactivate"
+									]
+								},
+								"description": "Desativa um aluno: deixa de poder iniciar sessão (e perde a sessão aberta no pedido seguinte), sai de todas as UC e não pode ser editado enquanto estiver inativo. Os dados, inscrições e notas são mantidos, mas a média não é mostrada.\n\n**Respostas:** 200 aluno atualizado · 404."
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"idStudent\": 3,\n  \"numberStudent\": \"D123456\",\n  \"nameStudent\": \"Aluno a Desativar\",\n  \"emailStudent\": \"desativar123456@studymatch.pt\",\n  \"enrollmentYear\": 2023,\n  \"active\": false,\n  \"gradeAverage\": null\n}"
+						}
+					]
+				},
+				{
+					"name": "Atualizar aluno desativado",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/students/{{studentId3}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students",
+								"{{studentId3}}"
+							]
+						},
+						"description": "Caso de erro: um aluno inativo tem de ser ativado antes de ser editado. Espera-se 409.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"numberStudent\": \"D{{suffix}}\",\n  \"nameStudent\": \"Outro Nome\",\n  \"emailStudent\": \"desativar{{suffix}}@studymatch.pt\",\n  \"enrollmentYear\": 2023,\n  \"course\": {\n    \"idCourse\": {{courseId}}\n  }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Perfil de aluno desativado",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/students/{{studentId3}}/profile",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students",
+								"{{studentId3}}",
+								"profile"
+							]
+						},
+						"description": "Caso de erro: o perfil de um aluno inativo não é mostrado. Espera-se 409."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Inscrever aluno desativado",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/enrollments",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"enrollments"
+							]
+						},
+						"description": "Caso de erro: um aluno inativo não pode ser inscrito. Espera-se 409.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"studentId\": {{studentId3}},\n  \"unitId\": {{unitId}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Login de aluno desativado",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/login",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"login"
+							]
+						},
+						"description": "Caso de erro: credenciais certas de um aluno desativado. Espera-se 403. Este pedido não altera a sessão do administrador.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"desativar{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Ativar aluno",
+					"request": {
+						"method": "PATCH",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/students/{{studentId3}}/activate",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students",
+								"{{studentId3}}",
+								"activate"
+							]
+						},
+						"description": "Volta a ativar um aluno, que pode iniciar sessão outra vez (as UC não são repostas).\n\n**Respostas:** 200 · 404."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+									"pm.test(\"Fica ativo\", () => { const b = pm.response.json(); pm.expect(b.active === true).to.be.true; });",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Ativar aluno que não existe",
+					"request": {
+						"method": "PATCH",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/students/999999/activate",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"students",
+								"999999",
+								"activate"
+							]
+						},
+						"description": "Caso de erro: id inexistente. Espera-se 404."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					]
 				}
 			]
 		},
@@ -3198,7 +3819,7 @@
 								"enrollments"
 							]
 						},
-						"description": "Inscreve um aluno numa UC.\n\n**Corpo:** `studentId`, `unitId`.\n\n**Respostas:** 201 · 400 faltam campos · 404 aluno ou UC não existe · 409 já inscrito.",
+						"description": "Inscreve um aluno numa UC no ano letivo atual (`academicYear`). O aluno pode voltar a inscrever-se na mesma UC noutro ano; conta a melhor nota.\n\n**Corpo:** `studentId`, `unitId`.\n\n**Respostas:** 201 · 400 faltam campos · 404 aluno ou UC não existe · 409 já inscrito neste ano letivo ou aluno desativado.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"studentId\": {{studentId}},\n  \"unitId\": {{unitId}}\n}",
@@ -3216,7 +3837,7 @@
 								"type": "text/javascript",
 								"exec": [
 									"pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
-									"pm.test(\"Resposta tem idEnrollment\", () => { const b = pm.response.json(); pm.expect(b).to.have.property(\"idEnrollment\"); });",
+									"pm.test(\"Resposta tem idEnrollment, academicYear\", () => { const b = pm.response.json(); pm.expect(b).to.have.property(\"idEnrollment\"); pm.expect(b).to.have.property(\"academicYear\"); });",
 									"if (pm.response.code < 300) { pm.collectionVariables.set(\"enrollmentId\", pm.response.json().idEnrollment); }",
 									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
 								]
@@ -3244,7 +3865,7 @@
 								"enrollments"
 							]
 						},
-						"description": "Caso de erro: o aluno já está inscrito na UC. Espera-se 409.",
+						"description": "Caso de erro: o aluno já está inscrito na UC neste ano letivo. Espera-se 409.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"studentId\": {{studentId}},\n  \"unitId\": {{unitId}}\n}",
@@ -3329,7 +3950,7 @@
 								"enrollments"
 							]
 						},
-						"description": "Lista todas as inscrições com aluno, UC e nota.\n\n**Respostas:** 200."
+						"description": "Lista as inscrições dos alunos ativos, com aluno, UC, ano letivo e nota.\n\n**Respostas:** 200."
 					},
 					"event": [
 						{
@@ -3362,7 +3983,7 @@
 								"enrollments"
 							]
 						},
-						"description": "Lista os alunos inscritos numa UC, com as notas (sem email, data de nascimento ou curso). Administrador, ou docente da UC.\n\n**Respostas:** 200 · 403 · 404."
+						"description": "Lista os alunos ativos inscritos numa UC, com o ano letivo e as notas (sem email, data de nascimento ou curso), do ano mais recente para o mais antigo. Administrador, ou docente da UC.\n\n**Respostas:** 200 · 403 · 404."
 					},
 					"event": [
 						{
@@ -3395,7 +4016,7 @@
 										"enrollments"
 									]
 								},
-								"description": "Lista os alunos inscritos numa UC, com as notas (sem email, data de nascimento ou curso). Administrador, ou docente da UC.\n\n**Respostas:** 200 · 403 · 404."
+								"description": "Lista os alunos ativos inscritos numa UC, com o ano letivo e as notas (sem email, data de nascimento ou curso), do ano mais recente para o mais antigo. Administrador, ou docente da UC.\n\n**Respostas:** 200 · 403 · 404."
 							},
 							"status": "OK",
 							"code": 200,
@@ -3406,7 +4027,7 @@
 									"value": "application/json"
 								}
 							],
-							"body": "[\n  {\n    \"idEnrollment\": 1,\n    \"idStudent\": 1,\n    \"idUnit\": 1,\n    \"numberStudent\": \"T123456\",\n    \"nameStudent\": \"Aluno Postman\",\n    \"cuGrade\": 15.5\n  }\n]"
+							"body": "[\n  {\n    \"idEnrollment\": 1,\n    \"idStudent\": 1,\n    \"idUnit\": 1,\n    \"numberStudent\": \"T123456\",\n    \"nameStudent\": \"Aluno Postman\",\n    \"academicYear\": \"2026/27\",\n    \"cuGrade\": 15.5\n  }\n]"
 						}
 					]
 				},
@@ -3427,7 +4048,7 @@
 								"enrollments"
 							]
 						},
-						"description": "Lista as UC em que um aluno está inscrito, com as notas.\n\n**Respostas:** 200 · 404."
+						"description": "Lista as UC em que um aluno está inscrito, com as notas (lista vazia se o aluno estiver desativado).\n\n**Respostas:** 200 · 404."
 					},
 					"event": [
 						{
@@ -3537,6 +4158,101 @@
 					]
 				},
 				{
+					"name": "Importar notas como administrador",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/units/{{unitId}}/grades/import",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"units",
+								"{{unitId}}",
+								"grades",
+								"import"
+							]
+						},
+						"description": "Controlo de acesso: só o docente da UC importa notas. Espera-se 403.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"grades\": [\n    {\n      \"line\": 2,\n      \"numberStudent\": \"{{studentNumber}}\",\n      \"grade\": 15\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					],
+					"response": [
+						{
+							"name": "403 Forbidden",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/units/{{unitId}}/grades/import",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"units",
+										"{{unitId}}",
+										"grades",
+										"import"
+									]
+								},
+								"description": "Controlo de acesso: só o docente da UC importa notas. Espera-se 403.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"grades\": [\n    {\n      \"line\": 2,\n      \"numberStudent\": \"{{studentNumber}}\",\n      \"grade\": 15\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"error\": \"Não tem permissão para fazer essa operação\"\n}"
+						}
+					]
+				},
+				{
 					"name": "Perfil do aluno",
 					"request": {
 						"method": "GET",
@@ -3553,7 +4269,7 @@
 								"profile"
 							]
 						},
-						"description": "Devolve o perfil do aluno calculado a partir das notas (média ponderada pelos ECTS e notas por UC).\n\n**Respostas:** 200 · 404 aluno não existe · 422 uma das notas é inválida."
+						"description": "Devolve o perfil do aluno calculado a partir das notas (média ponderada pelos ECTS e notas por UC).\n\n**Respostas:** 200 · 404 aluno não existe · 409 aluno desativado · 422 uma das notas é inválida."
 					},
 					"event": [
 						{
@@ -3586,7 +4302,7 @@
 										"profile"
 									]
 								},
-								"description": "Devolve o perfil do aluno calculado a partir das notas (média ponderada pelos ECTS e notas por UC).\n\n**Respostas:** 200 · 404 aluno não existe · 422 uma das notas é inválida."
+								"description": "Devolve o perfil do aluno calculado a partir das notas (média ponderada pelos ECTS e notas por UC).\n\n**Respostas:** 200 · 404 aluno não existe · 409 aluno desativado · 422 uma das notas é inválida."
 							},
 							"status": "OK",
 							"code": 200,
@@ -4435,7 +5151,7 @@
 								"login"
 							]
 						},
-						"description": "Inicia sessão como **docente**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+						"description": "Inicia sessão como **docente**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"email\": \"prof{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
@@ -4483,7 +5199,7 @@
 										"login"
 									]
 								},
-								"description": "Inicia sessão como **docente**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+								"description": "Inicia sessão como **docente**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"email\": \"prof{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
@@ -4664,6 +5380,292 @@
 					]
 				},
 				{
+					"name": "Importar notas (CSV)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/units/{{unitId}}/grades/import",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"units",
+								"{{unitId}}",
+								"grades",
+								"import"
+							]
+						},
+						"description": "O docente da UC regista as notas lidas de um ficheiro CSV, nas inscrições do ano letivo atual. É tudo ou nada: se uma linha tiver erros, nenhuma nota é alterada.\n\n**Corpo:** `grades`, uma lista de `{ \"line\", \"numberStudent\", \"grade\" }` (`line` é a linha no ficheiro; o cabeçalho é a linha 1). Máximo 500 notas.\n\n**Perfil:** TEACHER da UC.\n\n**Respostas:** 200 `{ \"imported\": n }` · 400 lista vazia ou linhas inválidas, com `{ \"error\", \"errors\": [{ \"line\", \"message\" }] }` · 403 não leciona a UC · 404 UC não existe.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"grades\": [\n    {\n      \"line\": 2,\n      \"numberStudent\": \"{{studentNumber}}\",\n      \"grade\": 14\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+									"pm.test(\"Importou 1 nota\", () => { const b = pm.response.json(); pm.expect(b.imported === 1).to.be.true; });",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					],
+					"response": [
+						{
+							"name": "200 OK",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/units/{{unitId}}/grades/import",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"units",
+										"{{unitId}}",
+										"grades",
+										"import"
+									]
+								},
+								"description": "O docente da UC regista as notas lidas de um ficheiro CSV, nas inscrições do ano letivo atual. É tudo ou nada: se uma linha tiver erros, nenhuma nota é alterada.\n\n**Corpo:** `grades`, uma lista de `{ \"line\", \"numberStudent\", \"grade\" }` (`line` é a linha no ficheiro; o cabeçalho é a linha 1). Máximo 500 notas.\n\n**Perfil:** TEACHER da UC.\n\n**Respostas:** 200 `{ \"imported\": n }` · 400 lista vazia ou linhas inválidas, com `{ \"error\", \"errors\": [{ \"line\", \"message\" }] }` · 403 não leciona a UC · 404 UC não existe.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"grades\": [\n    {\n      \"line\": 2,\n      \"numberStudent\": \"{{studentNumber}}\",\n      \"grade\": 14\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"imported\": 1\n}"
+						}
+					]
+				},
+				{
+					"name": "Importar notas com linhas inválidas",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/units/{{unitId}}/grades/import",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"units",
+								"{{unitId}}",
+								"grades",
+								"import"
+							]
+						},
+						"description": "Caso de erro: a linha 2 tem nota acima de 20, a linha 3 um aluno não inscrito na UC e a linha 4 repete o aluno da linha 2. Espera-se 400 com os erros por linha, e nenhuma nota é alterada.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"grades\": [\n    {\n      \"line\": 2,\n      \"numberStudent\": \"{{studentNumber}}\",\n      \"grade\": 25\n    },\n    {\n      \"line\": 3,\n      \"numberStudent\": \"NAOINSCRITO\",\n      \"grade\": 12\n    },\n    {\n      \"line\": 4,\n      \"numberStudent\": \"{{studentNumber}}\",\n      \"grade\": 13\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Erros nas linhas 2, 3 e 4\", () => { const b = pm.response.json(); pm.expect(Array.isArray(b.errors) && b.errors.map(e => e.line).join() === \"2,3,4\").to.be.true; });",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					],
+					"response": [
+						{
+							"name": "400 Bad Request",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/units/{{unitId}}/grades/import",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"units",
+										"{{unitId}}",
+										"grades",
+										"import"
+									]
+								},
+								"description": "Caso de erro: a linha 2 tem nota acima de 20, a linha 3 um aluno não inscrito na UC e a linha 4 repete o aluno da linha 2. Espera-se 400 com os erros por linha, e nenhuma nota é alterada.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"grades\": [\n    {\n      \"line\": 2,\n      \"numberStudent\": \"{{studentNumber}}\",\n      \"grade\": 25\n    },\n    {\n      \"line\": 3,\n      \"numberStudent\": \"NAOINSCRITO\",\n      \"grade\": 12\n    },\n    {\n      \"line\": 4,\n      \"numberStudent\": \"{{studentNumber}}\",\n      \"grade\": 13\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"status": "Bad Request",
+							"code": 400,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"error\": \"Nenhuma nota foi registada: corrija as linhas indicadas e volte a carregar o ficheiro.\",\n  \"errors\": [\n    {\n      \"line\": 2,\n      \"message\": \"A nota tem de estar entre 0 e 20\"\n    },\n    {\n      \"line\": 3,\n      \"message\": \"O estudante NAOINSCRITO não está inscrito em UC123456 no ano letivo 2026/27\"\n    },\n    {\n      \"line\": 4,\n      \"message\": \"O estudante T123456 já aparece na linha 2\"\n    }\n  ]\n}"
+						}
+					]
+				},
+				{
+					"name": "Importar notas sem linhas",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/units/{{unitId}}/grades/import",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"units",
+								"{{unitId}}",
+								"grades",
+								"import"
+							]
+						},
+						"description": "Caso de erro: o ficheiro não tem notas. Espera-se 400.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"grades\": []\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+									"pm.test(\"Resposta tem mensagem de erro\", () => pm.expect(pm.response.json().error).to.be.a(\"string\").and.not.empty);",
+									"pm.test(\"Responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+								]
+							}
+						}
+					],
+					"response": [
+						{
+							"name": "400 Bad Request",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/units/{{unitId}}/grades/import",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"units",
+										"{{unitId}}",
+										"grades",
+										"import"
+									]
+								},
+								"description": "Caso de erro: o ficheiro não tem notas. Espera-se 400.",
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"grades\": []\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								}
+							},
+							"status": "Bad Request",
+							"code": 400,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"error\": \"O ficheiro não tem notas\"\n}"
+						}
+					]
+				},
+				{
 					"name": "Lançar nota",
 					"request": {
 						"method": "PUT",
@@ -4685,7 +5687,7 @@
 								"grade"
 							]
 						},
-						"description": "O docente da UC regista ou altera a nota de uma inscrição (0 a 20). `{ \"grade\": null }` apaga a nota.\n\n**Perfil:** TEACHER da UC da inscrição.\n\n**Respostas:** 200 · 400 nota fora de 0–20 · 403 não leciona a UC · 404 inscrição não existe.",
+						"description": "O docente da UC regista ou altera a nota de uma inscrição (0 a 20). `{ \"grade\": null }` apaga a nota.\n\n**Perfil:** TEACHER da UC da inscrição.\n\n**Respostas:** 200 · 400 nota fora de 0–20 · 403 não leciona a UC · 404 inscrição não existe · 409 aluno desativado.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"grade\": 15.5\n}",
@@ -4732,7 +5734,7 @@
 										"grade"
 									]
 								},
-								"description": "O docente da UC regista ou altera a nota de uma inscrição (0 a 20). `{ \"grade\": null }` apaga a nota.\n\n**Perfil:** TEACHER da UC da inscrição.\n\n**Respostas:** 200 · 400 nota fora de 0–20 · 403 não leciona a UC · 404 inscrição não existe.",
+								"description": "O docente da UC regista ou altera a nota de uma inscrição (0 a 20). `{ \"grade\": null }` apaga a nota.\n\n**Perfil:** TEACHER da UC da inscrição.\n\n**Respostas:** 200 · 400 nota fora de 0–20 · 403 não leciona a UC · 404 inscrição não existe · 409 aluno desativado.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"grade\": 15.5\n}",
@@ -4752,7 +5754,7 @@
 									"value": "application/json"
 								}
 							],
-							"body": "{\n  \"idEnrollment\": 1,\n  \"idStudent\": 1,\n  \"idUnit\": 1,\n  \"numberStudent\": \"T123456\",\n  \"nameStudent\": \"Aluno Postman\",\n  \"cuGrade\": 15.5\n}"
+							"body": "{\n  \"idEnrollment\": 1,\n  \"idStudent\": 1,\n  \"idUnit\": 1,\n  \"numberStudent\": \"T123456\",\n  \"nameStudent\": \"Aluno Postman\",\n  \"academicYear\": \"2026/27\",\n  \"cuGrade\": 15.5\n}"
 						}
 					]
 				},
@@ -6136,7 +7138,7 @@
 								"login"
 							]
 						},
-						"description": "Inicia sessão como **aluno**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+						"description": "Inicia sessão como **aluno**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"email\": \"aluno{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
@@ -6185,7 +7187,7 @@
 										"login"
 									]
 								},
-								"description": "Inicia sessão como **aluno**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+								"description": "Inicia sessão como **aluno**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"email\": \"aluno{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
@@ -6332,7 +7334,7 @@
 									"value": "application/json"
 								}
 							],
-							"body": "{\n  \"gradeAverage\": 15.5,\n  \"units\": [\n    {\n      \"idUnit\": 1,\n      \"codeUnit\": \"UC123456\",\n      \"nameUnit\": \"UC de Teste Postman\",\n      \"ects\": 7,\n      \"grade\": 15.5\n    }\n  ]\n}"
+							"body": "{\n  \"gradeAverage\": 15.5,\n  \"units\": [\n    {\n      \"idUnit\": 1,\n      \"codeUnit\": \"UC123456\",\n      \"nameUnit\": \"UC de Teste Postman\",\n      \"ects\": 7,\n      \"grade\": 15.5,\n      \"academicYear\": \"2026/27\"\n    }\n  ]\n}"
 						}
 					]
 				},
@@ -7387,7 +8389,7 @@
 								"login"
 							]
 						},
-						"description": "Inicia sessão como **docente**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+						"description": "Inicia sessão como **docente**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"email\": \"prof{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
@@ -7435,7 +8437,7 @@
 										"login"
 									]
 								},
-								"description": "Inicia sessão como **docente**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+								"description": "Inicia sessão como **docente**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"email\": \"prof{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
@@ -7934,7 +8936,7 @@
 								"login"
 							]
 						},
-						"description": "Inicia sessão como **aluno**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+						"description": "Inicia sessão como **aluno**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"email\": \"aluno{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
@@ -7982,7 +8984,7 @@
 										"login"
 									]
 								},
-								"description": "Inicia sessão como **aluno**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+								"description": "Inicia sessão como **aluno**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"email\": \"aluno{{suffix}}@studymatch.pt\",\n  \"password\": \"{{testPassword}}\"\n}",
@@ -8145,7 +9147,7 @@
 								"login"
 							]
 						},
-						"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+						"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
@@ -8193,7 +9195,7 @@
 										"login"
 									]
 								},
-								"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 docente desativado.",
+								"description": "Inicia sessão como **administrador**. A sessão fica num cookie (`JSESSIONID`) que o Postman volta a enviar automaticamente nos pedidos seguintes.\n\n**Corpo:** `email` e `password`.\n\n**Respostas:** 200 sessão iniciada · 400 campos em falta · 401 credenciais erradas · 403 conta de docente ou aluno desativada.",
 								"body": {
 									"mode": "raw",
 									"raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
@@ -8826,6 +9828,10 @@
 		{
 			"key": "studentId2",
 			"value": "2"
+		},
+		{
+			"key": "studentId3",
+			"value": "3"
 		},
 		{
 			"key": "studentSelfId",
