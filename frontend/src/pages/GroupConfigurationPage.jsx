@@ -247,8 +247,7 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
                         </div>
                     )}
                     {isAdmin && (
-                        <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-xs text-muted">Ação reservada ao administrador.</p>
+                        <div className="flex justify-end border-t border-line pt-5">
                             <Button variant="danger" onClick={handleDelete}>Eliminar configuração e respostas</Button>
                         </div>
                     )}
