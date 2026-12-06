@@ -419,4 +419,75 @@ class TeacherServiceTest {
         // In neither case is the teacher saved
         verify(teacherRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("setActive(false) deactivates the teacher and keeps their data")
+    void deactivate() {
+        // Teacher 1 exists and is active (every teacher starts active)
+        Teacher rui = new Teacher(1L, "Rui Silva", "rui@studymatch.pt");
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(rui));
+
+        TeacherResponse response = service.setActive(1L, false);
+
+        // The entity and the response say inactive; name and e-mail are not touched
+        assertFalse(rui.isActive());
+        assertFalse(response.active());
+        assertEquals("Rui Silva", response.nameTeacher());
+        assertEquals("rui@studymatch.pt", response.emailTeacher());
+    }
+
+    @Test
+    @DisplayName("setActive(true) activates an inactive teacher again")
+    void activate() {
+        // Teacher 1 was deactivated before
+        Teacher rui = new Teacher(1L, "Rui Silva", "rui@studymatch.pt");
+        rui.setActive(false);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(rui));
+
+        TeacherResponse response = service.setActive(1L, true);
+
+        // Active again, so they can log in again
+        assertTrue(rui.isActive());
+        assertTrue(response.active());
+    }
+
+    @Test
+    @DisplayName("Deactivating a teacher who is already inactive is not an error")
+    void deactivateTwice() {
+        // Teacher 1 is already inactive (e.g. the admin clicked twice)
+        Teacher rui = new Teacher(1L, "Rui Silva", "rui@studymatch.pt");
+        rui.setActive(false);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(rui));
+
+        // Nothing is thrown and the teacher stays inactive
+        assertFalse(service.setActive(1L, false).active());
+    }
+
+    @Test
+    @DisplayName("setActive returns 404 for a teacher that does not exist")
+    void setActiveUnknownTeacher() {
+        // There is no teacher 99
+        when(teacherRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.setActive(99L, false));
+
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("isDeactivated is true only for an existing teacher who was deactivated")
+    void isDeactivated() {
+        // Teacher 1 is active, teacher 2 inactive, teacher 3 does not exist
+        Teacher active = new Teacher(1L, "Rui Silva", "rui@studymatch.pt");
+        Teacher inactive = new Teacher(2L, "Ana Costa", "ana@studymatch.pt");
+        inactive.setActive(false);
+        when(teacherRepository.findById(1L)).thenReturn(Optional.of(active));
+        when(teacherRepository.findById(2L)).thenReturn(Optional.of(inactive));
+        when(teacherRepository.findById(3L)).thenReturn(Optional.empty());
+
+        assertFalse(service.isDeactivated(1L));
+        assertTrue(service.isDeactivated(2L));
+        // A missing teacher is not "deactivated" (teachers cannot be deleted, so this only happens in tests)
+        assertFalse(service.isDeactivated(3L));
+    }
 }
