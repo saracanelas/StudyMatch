@@ -176,7 +176,7 @@ function QuizIntro({ hasResult, onStart, onShowResult }) {
             </ul>
 
             <Notice>
-                O resultado é o seu <strong>perfil inicial</strong>: ajuda a formar grupos equilibrados enquanto não houver notas.
+                O resultado é o teu <strong>perfil inicial</strong>: ajuda a formar grupos equilibrados enquanto não houver notas.
                 Quando tiveres notas, o perfil passa a ter em conta o teu desempenho.
             </Notice>
 

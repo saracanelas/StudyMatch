@@ -33,6 +33,7 @@ export default function GradeInput({ grade, onSave, label }) {
         setIsSaving(true);
         try {
             await onSave(number);
+            setValue(number === null ? "" : String(number));
         } finally {
             setIsSaving(false);
         }

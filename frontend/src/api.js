@@ -83,13 +83,16 @@ const teacherToApi = (teacher) => ({
     ...(teacher.password ? { password: teacher.password } : {}),
 });
 
-/** Enrollment of a student in a unit: { id, studentId, unitId, grade, student }. */
-const enrollmentFromApi = (enrollment) => ({
+/**
+ * Enrollment as sent by the endpoints of a unit (list of the unit and grading): the student only has name and number.
+ * Same shape as enrollmentFromApi, so the pages do not change.
+ */
+const unitEnrollmentFromApi = (enrollment) => ({
     id: enrollment.idEnrollment,
-    studentId: enrollment.student?.idStudent,
-    unitId: enrollment.curricularUnit?.idUnit,
+    studentId: enrollment.idStudent,
+    unitId: enrollment.idUnit,
     grade: enrollment.cuGrade ?? null,
-    student: enrollment.student ? studentFromApi(enrollment.student) : null,
+    student: { id: enrollment.idStudent, number: enrollment.numberStudent, name: enrollment.nameStudent },
 });
 
 /** Sends a request to the backend and returns the JSON body, throwing an Error with the server message on failure. */
@@ -301,7 +304,7 @@ export async function getAllEnrollments() {
 /** Returns the enrollments (with the students) of a curricular unit. */
 export async function getEnrollmentsOfUnit(unitId) {
     const enrollments = await sendRequest(`/units/${unitId}/enrollments`);
-    return enrollments.map(enrollmentFromApi);
+    return enrollments.map(unitEnrollmentFromApi);
 }
 
 /** Enrolls a student in a curricular unit and returns the new enrollment. */
@@ -319,7 +322,7 @@ export async function setEnrollmentGrade(enrollmentId, grade) {
         method: "PUT",
         body: JSON.stringify({ grade }),
     });
-    return enrollmentFromApi(enrollment);
+    return unitEnrollmentFromApi(enrollment);
 }
 
 /**

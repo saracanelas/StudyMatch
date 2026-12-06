@@ -73,7 +73,7 @@ export default function MyUnitsPage({ studentNumber }) {
                                             </p>
                                         </div>
                                         <span
-                                            title={hasGrade ? "A sua nota" : "Ainda sem nota"}
+                                            title={hasGrade ? "A tua nota" : "Ainda sem nota"}
                                             className={cx(
                                                 "grid h-9 min-w-[4.5rem] place-items-center rounded-lg border border-line bg-page px-2 text-sm font-semibold",
                                                 hasGrade ? (unit.grade >= 9.5 ? "text-mint-ink" : "text-red-700") : "text-muted"

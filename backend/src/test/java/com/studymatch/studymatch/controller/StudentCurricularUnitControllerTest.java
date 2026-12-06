@@ -65,7 +65,10 @@ class StudentCurricularUnitControllerTest {
 
         mockMvc.perform(get("/api/units/2/enrollments"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].student.nameStudent").value("Ana"));
+                .andExpect(jsonPath("$[0].nameStudent").value("Ana"))
+                .andExpect(jsonPath("$[0].numberStudent").value("2024001"))
+                .andExpect(jsonPath("$[0].student").doesNotExist())
+                .andExpect(jsonPath("$[0].emailStudent").doesNotExist());
         mockMvc.perform(get("/api/units/99/enrollments"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("UC 99 não encontrada"));

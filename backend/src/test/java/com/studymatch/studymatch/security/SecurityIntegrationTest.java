@@ -447,4 +447,83 @@ class SecurityIntegrationTest {
         // Without a session: 401
         mockMvc.perform(get("/api/students/MINHA001/grades")).andExpect(status().isUnauthorized());
         }
+
+        //Teacher grades only in the units they teach; reads enrollments only of those units
+
+        /** Saves a teacher who teaches the given unit and returns them as the logged-in user. */
+        private AuthResult teacherOf(CurricularUnit unit, String name, String email) {
+                Teacher teacher = new Teacher(null, name, email);
+                teacher.getCurricularUnits().add(unit);
+                teacher = teacherRepository.save(teacher);
+                return new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), name, email);
+        }
+
+        /** Saves a student enrolled in the given unit, without grade. */
+        private StudentCurricularUnit enrolledStudent(CurricularUnit unit, String number, String email) {
+                Student student = studentRepository.save(new Student(null, number, "Aluno " + number, email, 2024));
+                return enrollmentRepository.save(new StudentCurricularUnit(student, unit));
+        }
+
+        @Test
+        @DisplayName("O docente da UC consegue alterar a nota de uma inscrição (200)")
+        void unitTeacherCanGradeEnrollment() throws Exception {
+                CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "NOTA2", "Notas pelo docente"));
+                AuthResult unitTeacher = teacherOf(unit, "Docente Notas", "docente.notas2@studymatch.pt");
+                StudentCurricularUnit enrollment = enrolledStudent(unit, "NOTA002", "aluno.notas2@studymatch.pt");
+
+                mockMvc.perform(put("/api/enrollments/" + enrollment.getIdEnrollment() + "/grade").with(as(unitTeacher))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.cuGrade").value(15.0))
+                                .andExpect(jsonPath("$.student").doesNotExist())
+                                .andExpect(jsonPath("$.emailStudent").doesNotExist());
+
+                // The grade was really saved
+                assertThat(enrollmentRepository.findById(enrollment.getIdEnrollment()).orElseThrow().getCuGrade())
+                        .isEqualTo(15.0);
+        }
+
+        @Test
+        @DisplayName("Um docente que não leciona a UC recebe 403 ao alterar a nota, e a nota não muda")
+        void teacherOfAnotherUnitCannotGradeEnrollment() throws Exception {
+                CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "NOTA3", "Notas de outra UC"));
+                CurricularUnit otherUnit = unitRepository.save(new CurricularUnit(null, "NOTA3B", "Outra UC"));
+                // A real teacher, but of another unit: the 403 comes from the unit, not from the teacher not existing
+                AuthResult otherTeacher = teacherOf(otherUnit, "Docente Outra UC", "docente.outra3@studymatch.pt");
+                StudentCurricularUnit enrollment = enrolledStudent(unit, "NOTA003", "aluno.notas3@studymatch.pt");
+                String url = "/api/enrollments/" + enrollment.getIdEnrollment() + "/grade";
+
+                mockMvc.perform(put(url).with(as(otherTeacher))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
+                        .andExpect(status().isForbidden());
+                // A teacher without any unit (id 9999) is refused too
+                mockMvc.perform(put(url).with(as(TEACHER))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
+                        .andExpect(status().isForbidden());
+
+                assertThat(enrollmentRepository.findById(enrollment.getIdEnrollment()).orElseThrow().getCuGrade()).isNull();
+        }
+
+        @Test
+        @DisplayName("Um docente que não leciona a UC recebe 403 ao listar as inscrições; o docente da UC recebe 200")
+        void teacherOfAnotherUnitCannotListEnrollments() throws Exception {
+                CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "NOTA4", "Inscrições da UC"));
+                CurricularUnit otherUnit = unitRepository.save(new CurricularUnit(null, "NOTA4B", "Outra UC"));
+                AuthResult unitTeacher = teacherOf(unit, "Docente Inscrições", "docente.insc4@studymatch.pt");
+                AuthResult otherTeacher = teacherOf(otherUnit, "Docente Outra UC 4", "docente.outra4@studymatch.pt");
+                enrolledStudent(unit, "NOTA004", "aluno.notas4@studymatch.pt");
+                String url = "/api/units/" + unit.getIdUnit() + "/enrollments";
+
+                mockMvc.perform(get(url).with(as(otherTeacher))).andExpect(status().isForbidden());
+                mockMvc.perform(get(url).with(as(TEACHER))).andExpect(status().isForbidden());
+                // Control: the teacher of the unit does get the list, so the 403 above is really about the unit
+                mockMvc.perform(get(url).with(as(unitTeacher)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$[0].nameStudent").value("Aluno NOTA004"))
+                        .andExpect(jsonPath("$[0].numberStudent").value("NOTA004"))
+                        .andExpect(jsonPath("$[0].student").doesNotExist())
+                        .andExpect(jsonPath("$[0].emailStudent").doesNotExist())
+                        .andExpect(jsonPath("$[0].birthday").doesNotExist())
+                        .andExpect(jsonPath("$[0].gradeAverage").doesNotExist());
+        }
 }

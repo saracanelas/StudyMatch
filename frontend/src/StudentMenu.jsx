@@ -30,7 +30,7 @@ export default function StudentMenu({ user, onLogout }) {
     if (!studentNumber) {
         page = (
             <div className="mx-auto max-w-[880px]">
-                <ErrorBanner message="Não foi possível identificar o teu número de estudante. Termina a sessão e entre de novo." />
+                <ErrorBanner message="Não foi possível identificar o teu número de estudante. Termina a sessão e entra de novo." />
             </div>
         );
     } else if (section === "myUnits") {

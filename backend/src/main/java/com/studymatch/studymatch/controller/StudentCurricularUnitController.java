@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import com.studymatch.studymatch.dto.UnitEnrollmentResponse;
 
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,9 @@ public class StudentCurricularUnitController {
     @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#id)")
     public ResponseEntity<?> getEnrollmentsOfUnit(@PathVariable Long id) {
         try {
-            return ResponseEntity.ok(studentCurricularUnitService.getEnrollmentsOfUnit(id));
+            return ResponseEntity.ok(studentCurricularUnitService.getEnrollmentsOfUnit(id).stream()
+                    .map(UnitEnrollmentResponse::from)
+                    .toList());
         } catch (ResponseStatusException e) {
             return errorResponse(e);
         }
@@ -98,7 +101,8 @@ public class StudentCurricularUnitController {
     @PreAuthorize("hasRole('TEACHER') and @access.teachesUnitOfEnrollment(#id)")
     public ResponseEntity<?> setGrade(@PathVariable Long id, @RequestBody GradeRequest request) {
         try {
-            return ResponseEntity.ok(studentCurricularUnitService.setGrade(id, request.grade()));
+            return ResponseEntity.ok(UnitEnrollmentResponse.from(
+                    studentCurricularUnitService.setGrade(id, request.grade())));
         } catch (ResponseStatusException e) {
             return errorResponse(e);
         }
