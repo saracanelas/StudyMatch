@@ -1,5 +1,6 @@
 package com.studymatch.studymatch.security;
 
+import com.studymatch.studymatch.service.StudentService;
 import com.studymatch.studymatch.service.TeacherService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +29,8 @@ public class SecurityConfig {
     private static final String STUDENT = "STUDENT";
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, TeacherService teacherService) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, TeacherService teacherService, StudentService studentService)
+            throws Exception {
         http
             // Cookie-based sessions with SameSite=Lax (see application.properties): no CSRF token
             .csrf(AbstractHttpConfigurer::disable)
@@ -98,12 +100,13 @@ public class SecurityConfig {
 
                 // Student management 
                 .requestMatchers("/api/students", "/api/students/*",
-                                 "/api/students/*/enrollments", "/api/students/*/profile").hasRole(ADMIN)
+                                 "/api/students/*/enrollments", "/api/students/*/profile",
+                                 "/api/students/*/activate", "/api/students/*/deactivate").hasRole(ADMIN)
 
                 // All other requests are blocked until an explicit rule is added
                 .anyRequest().denyAll())
-            // A teacher deactivated while logged in loses access on their next request
-            .addFilterBefore(new InactiveTeacherFilter(teacherService), AuthorizationFilter.class);
+            // A teacher or student deactivated while logged in loses access on their next request
+            .addFilterBefore(new InactiveAccountFilter(teacherService, studentService), AuthorizationFilter.class);
         return http.build();
     }
 

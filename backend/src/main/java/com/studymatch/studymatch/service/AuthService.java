@@ -24,6 +24,10 @@ public class AuthService {
     public static final String INACTIVE_TEACHER_MESSAGE =
             "A sua conta de docente está desativada. Contacte a administração.";
 
+    /** Shown to a deactivated student, when logging in and when their open session is ended. */
+    public static final String INACTIVE_STUDENT_MESSAGE =
+            "A tua conta de estudante está desativada. Contacta a administração.";
+
     private final AdminRepository adminRepository;
     private final TeacherRepository teacherRepository;
     private final StudentRepository studentRepository;
@@ -41,7 +45,7 @@ public class AuthService {
     /**
      * Checks the credentials of any kind of account. Empty if they are wrong.
      *
-     * @throws ResponseStatusException 403 if the credentials are right but belong to a deactivated teacher
+     * @throws ResponseStatusException 403 if the credentials are right but belong to a deactivated teacher or student
      */
     public Optional<AuthResult> login(String email, String password) {
         if (email == null || email.isBlank() || password == null || password.isBlank()) {
@@ -69,6 +73,10 @@ public class AuthService {
 
         Student student = studentRepository.findByEmailStudent(normalizedEmail);
         if (student != null && matches(password, student.getPasswordStudent())) {
+            // Only said after the right password
+            if (!student.isActive()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, INACTIVE_STUDENT_MESSAGE);
+            }
             return Optional.of(new AuthResult(UserRole.STUDENT, student.getIdStudent(),
                     student.getNameStudent(), student.getEmailStudent(), student.getNumberStudent()));
         }

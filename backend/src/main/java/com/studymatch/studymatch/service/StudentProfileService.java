@@ -34,13 +34,18 @@ public class StudentProfileService {
 
     /**
      * Returns the profile of a student.
-     * Fails with 404 if the student does not exist and 422 if one of their grades is not between 0 and 20.
+     * Fails with 404 if the student does not exist, 409 if the student was deactivated (their grades are kept but
+     * hidden until they are activated again) and 422 if one of their grades is not between 0 and 20.
      */
     @Transactional(readOnly = true)
     public StudentProfileResponse calculateProfile(Long idStudent) {
         Student student = studentRepository.findById(idStudent)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Estudante " + idStudent + " não encontrado"));
+        if (!student.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    student.getNameStudent() + " está desativado(a). Ative-o(a) primeiro.");
+        }
         List<StudentCurricularUnit> enrollments = enrollmentRepository.findByStudent_IdStudent(idStudent);
         try {
             return buildProfile(student, enrollments);

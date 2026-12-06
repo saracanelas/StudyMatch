@@ -53,23 +53,35 @@ class StudentCurricularUnitServiceTest {
     // ---- listing ----
 
     @Test
-    @DisplayName("getAllEnrollments returns what the repository returns")
+    @DisplayName("getAllEnrollments returns only the enrollments of active students")
     void getAll() {
         List<StudentCurricularUnit> all = List.of(new StudentCurricularUnit(ana, sq));
-        when(enrollmentRepository.findAll()).thenReturn(all);
+        when(enrollmentRepository.findByStudent_ActiveTrue()).thenReturn(all);
 
         assertSame(all, service.getAllEnrollments());
+        // The query without the filter (which would include inactive students) is not used
+        verify(enrollmentRepository, never()).findAll();
     }
 
     @Test
-    @DisplayName("Lists the enrollments of a unit and of a student")
+    @DisplayName("Lists the enrollments of a unit (active students only) and of a student")
     void listByUnitAndStudent() {
         List<StudentCurricularUnit> list = List.of(new StudentCurricularUnit(ana, sq));
-        when(enrollmentRepository.findByCurricularUnit_IdUnit(2L)).thenReturn(list);
+        when(enrollmentRepository.findByCurricularUnit_IdUnitAndStudent_ActiveTrue(2L)).thenReturn(list);
         when(enrollmentRepository.findByStudent_IdStudent(1L)).thenReturn(list);
 
         assertSame(list, service.getEnrollmentsOfUnit(2L));
         assertSame(list, service.getEnrollmentsOfStudent(1L));
+    }
+
+    @Test
+    @DisplayName("The enrollments of an inactive student are hidden (empty list), although they are kept")
+    void inactiveStudentHasNoVisibleEnrollments() {
+        // Ana was deactivated; her enrollment with a grade is still in the database
+        ana.setActive(false);
+        when(enrollmentRepository.findByStudent_IdStudent(1L)).thenReturn(List.of(new StudentCurricularUnit(ana, sq)));
+
+        assertTrue(service.getEnrollmentsOfStudent(1L).isEmpty());
     }
 
     @Test
@@ -90,6 +102,19 @@ class StudentCurricularUnitServiceTest {
         assertSame(sq, result.getCurricularUnit());
         assertNull(result.getCuGrade());
         verify(enrollmentRepository).save(result);
+    }
+
+    @Test
+    @DisplayName("enroll fails with 409 for a deactivated student and saves nothing")
+    void enrollDeactivatedStudent() {
+        // Ana was deactivated by the administrator
+        ana.setActive(false);
+
+        ResponseStatusException e = fails(() -> service.enroll(1L, 2L));
+
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        assertEquals("Ana está desativado(a). Ative-o(a) primeiro.", e.getReason());
+        verify(enrollmentRepository, never()).save(any());
     }
 
     @Test
@@ -173,6 +198,35 @@ class StudentCurricularUnitServiceTest {
 
         verify(enrollmentRepository).delete(enrollment);
         verify(gradeAverageService).recalculate(ana);
+    }
+
+    @Test
+    @DisplayName("setGrade fails with 409 for an inactive student and the grade does not change")
+    void setGradeOfInactiveStudent() {
+        // Ana had 12 in SQ and was then deactivated
+        StudentCurricularUnit enrollment = new StudentCurricularUnit(ana, sq);
+        enrollment.setCuGrade(12.0);
+        ana.setActive(false);
+        when(enrollmentRepository.findById(7L)).thenReturn(Optional.of(enrollment));
+
+        ResponseStatusException e = fails(() -> service.setGrade(7L, 18.0));
+
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        // Still 12, nothing saved and the average not recalculated
+        assertEquals(12.0, enrollment.getCuGrade());
+        verify(enrollmentRepository, never()).save(any());
+        verifyNoInteractions(gradeAverageService);
+    }
+
+    @Test
+    @DisplayName("unenroll fails with 409 for an inactive student, so their hidden history is not deleted")
+    void unenrollInactiveStudent() {
+        StudentCurricularUnit enrollment = new StudentCurricularUnit(ana, sq);
+        ana.setActive(false);
+        when(enrollmentRepository.findById(7L)).thenReturn(Optional.of(enrollment));
+
+        assertEquals(HttpStatus.CONFLICT, fails(() -> service.unenroll(7L)).getStatusCode());
+        verify(enrollmentRepository, never()).delete(any());
     }
 
     @Test

@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -164,5 +165,71 @@ class StudentAdminControllerTest {
                 .andExpect(jsonPath("$.nameStudent").value("Ana"));
         mockMvc.perform(put("/api/students/99").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("PATCH /api/students/{id}/deactivate returns the student marked as inactive")
+    void deactivate() throws Exception {
+        // The service deactivates student 1 and returns her with active = false
+        Student inactive = ana();
+        inactive.setActive(false);
+        when(studentService.setActive(1L, false)).thenReturn(inactive);
+
+        mockMvc.perform(patch("/api/students/1/deactivate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idStudent").value(1))
+                .andExpect(jsonPath("$.active").value(false));
+        // The endpoint asked the service to deactivate (false), not to activate
+        verify(studentService).setActive(1L, false);
+    }
+
+    @Test
+    @DisplayName("PATCH /api/students/{id}/activate returns the student marked as active")
+    void activate() throws Exception {
+        when(studentService.setActive(1L, true)).thenReturn(ana());
+
+        mockMvc.perform(patch("/api/students/1/activate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+        verify(studentService).setActive(1L, true);
+    }
+
+    @Test
+    @DisplayName("PATCH deactivate / activate of an unknown student returns 404 with { error }")
+    void setActiveNotFound() throws Exception {
+        // There is no student 99
+        when(studentService.setActive(eq(99L), anyBoolean()))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Estudante 99 não encontrado"));
+
+        mockMvc.perform(patch("/api/students/99/deactivate"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Estudante 99 não encontrado"));
+        mockMvc.perform(patch("/api/students/99/activate"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("PUT /api/students/{id} of an inactive student returns 409 with { error }")
+    void updateInactiveStudent() throws Exception {
+        // The service refuses: student 1 is inactive
+        when(studentService.updateStudent(eq(1L), any(StudentRequest.class))).thenThrow(new ResponseStatusException(
+                HttpStatus.CONFLICT, "Não é possível editar um estudante inativo. Ative-o primeiro."));
+
+        mockMvc.perform(put("/api/students/1").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Não é possível editar um estudante inativo. Ative-o primeiro."));
+    }
+
+    @Test
+    @DisplayName("The list of students says whether each one is active")
+    void listShowsActive() throws Exception {
+        // One active and one inactive student
+        Student inactive = new Student(2L, "2024002", "Rui", "rui@studymatch.pt", 2024);
+        inactive.setActive(false);
+        when(studentService.getAllStudents()).thenReturn(List.of(ana(), inactive));
+
+        mockMvc.perform(get("/api/students"))
+                .andExpect(jsonPath("$[0].active").value(true))
+                .andExpect(jsonPath("$[1].active").value(false));
     }
 }

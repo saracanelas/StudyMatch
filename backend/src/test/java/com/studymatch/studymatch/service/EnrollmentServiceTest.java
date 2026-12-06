@@ -3,6 +3,7 @@ package com.studymatch.studymatch.service;
 import com.studymatch.studymatch.model.AssignmentStatus;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.Group;
+import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.StudentGroup;
@@ -11,6 +12,7 @@ import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
 import com.studymatch.studymatch.repository.StudentGroupRepository;
+import com.studymatch.studymatch.repository.StudentRepository;
 import com.studymatch.studymatch.repository.UnitEnrollmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +43,7 @@ class EnrollmentServiceTest {
     private GroupConfigurationRepository configurationRepository;
     private StudentGroupRepository studentGroupRepository;
     private NotificationService notificationService;
+    private StudentRepository studentRepository;
     private EnrollmentService service;
     private final CurricularUnit unit = new CurricularUnit(1L, "SQ", "Software Quality");
 
@@ -52,8 +55,9 @@ class EnrollmentServiceTest {
         configurationRepository = Mockito.mock(GroupConfigurationRepository.class);
         studentGroupRepository = Mockito.mock(StudentGroupRepository.class);
         notificationService = Mockito.mock(NotificationService.class);
+        studentRepository = Mockito.mock(StudentRepository.class);
         service = new EnrollmentService(enrollmentRepository, unitRepository, assignmentRepository,
-                configurationRepository, studentGroupRepository, notificationService);
+                configurationRepository, studentGroupRepository, notificationService, studentRepository);
         when(unitRepository.findById(1L)).thenReturn(Optional.of(unit));
     }
 
@@ -337,5 +341,49 @@ class EnrollmentServiceTest {
         // An invalid number is refused before reading anything
         assertEquals(HttpStatus.BAD_REQUEST,
                 assertThrows(ResponseStatusException.class, () -> service.getUnitsOf("12 34", YEAR)).getStatusCode());
+    }
+
+    @Test
+    @DisplayName("removeStudentFromAllUnits removes the student from every unit this year and from the saved groups")
+    void removeFromAllUnits() {
+        // This year the student is associated with SQ (with a place in a saved group) and with AL
+        CurricularUnit al = new CurricularUnit(2L, "AL", "Algebra");
+        UnitEnrollment inSq = active("12345");
+        UnitEnrollment inAl = new UnitEnrollment(al, "12345", YEAR);
+        when(enrollmentRepository.findByStudentNumberAndAcademicYearAndActiveTrue("12345", YEAR))
+                .thenReturn(List.of(inSq, inAl));
+        StudentGroup place = placeInGroup("Projeto 1", "12345", true);
+        givenPlaces("12345", place);
+
+        service.removeStudentFromAllUnits("12345");
+
+        // Both enrollments and the group place become inactive (not deleted: the history stays)
+        assertFalse(inSq.isActive());
+        assertFalse(inAl.isActive());
+        assertFalse(place.isActive());
+        verify(enrollmentRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("A deactivated student cannot be associated with a unit nor reactivated in it (409)")
+    void deactivatedStudentIsRefused() {
+        // Student 12345 exists and was deactivated; they had been removed from SQ this year
+        Student student = new Student(1L, "12345", "Ana", "ana@x.pt", 2024);
+        student.setActive(false);
+        when(studentRepository.findByNumberStudent("12345")).thenReturn(student);
+        UnitEnrollment old = inactive("12345");
+        givenEnrollment("12345", old);
+
+        ResponseStatusException enroll = assertThrows(ResponseStatusException.class,
+                () -> service.enrollStudent(1L, "12345"));
+        ResponseStatusException reactivate = assertThrows(ResponseStatusException.class,
+                () -> service.reactivateStudent(1L, "12345"));
+
+        // 409 in both cases, with a message that says what to do, and nothing changes
+        assertEquals(HttpStatus.CONFLICT, enroll.getStatusCode());
+        assertEquals("O aluno 12345 está desativado. Ative-o primeiro.", enroll.getReason());
+        assertEquals(HttpStatus.CONFLICT, reactivate.getStatusCode());
+        assertFalse(old.isActive());
+        verify(enrollmentRepository, never()).save(any());
     }
 }

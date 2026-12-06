@@ -72,9 +72,17 @@ public class Student {
     private Course course;
 
     // Average of the graded curricular units weighted by their ECTS; null while there are no grades.
-    // Calculated by the server, so it is ignored when sent by a client.
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    // Calculated by the server, so it is ignored when sent by a client. In the JSON it is sent through
+    // getVisibleGradeAverage(), which hides it while the student is inactive.
+    @JsonIgnore
     private Double gradeAverage;
+
+    // False when the administrator deactivates the student: they can no longer log in or use the system.
+    // Only changed through the activate / deactivate endpoints. The default keeps the students created before
+    // this column existed active
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean active = true;
 
 
     /**
@@ -151,8 +159,18 @@ public class Student {
     /**
      * Returns the ECTS-weighted grade average, or null while the student has no grades.
      */
+    @JsonIgnore
     public Double getGradeAverage() {
         return gradeAverage;
+    }
+
+    /**
+     * The grade average sent in the JSON as "gradeAverage": null while the student is inactive, because the history
+     * of a deactivated student is kept but not shown to anyone (it comes back when they are activated again).
+     */
+    @JsonProperty(value = "gradeAverage", access = JsonProperty.Access.READ_ONLY)
+    public Double getVisibleGradeAverage() {
+        return active ? gradeAverage : null;
     }
 
     /**
@@ -205,5 +223,19 @@ public class Student {
 
      public void setPasswordStudent(String passwordStudent) {
         this.passwordStudent = passwordStudent;
+    }
+
+    /**
+     * Returns true if the student is active, i.e. can log in and use the system.
+     */
+    public boolean isActive() {
+        return active;
+    }
+
+    /**
+     * Activates (true) or deactivates (false) the student.
+     */
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }

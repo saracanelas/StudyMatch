@@ -118,4 +118,30 @@ class AuthServiceTest {
         // Just "wrong credentials": without the password nobody learns the account is inactive
         assertTrue(service.login("rui@studymatch.pt", "wrong").isEmpty());
     }
+
+    @Test
+    void inactiveStudentWithRightPasswordIsRefusedWith403() {
+        // Ana's credentials are right, but the administrator deactivated her
+        Student ana = student("secret123");
+        ana.setActive(false);
+        when(studentRepository.findByEmailStudent("ana@studymatch.pt")).thenReturn(ana);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.login("ana@studymatch.pt", "secret123"));
+
+        // 403 with a message that explains why, instead of "wrong password"
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatusCode());
+        assertEquals(AuthService.INACTIVE_STUDENT_MESSAGE, e.getReason());
+    }
+
+    @Test
+    void inactiveStudentWithWrongPasswordGetsTheUsualAnswer() {
+        // Same inactive student, wrong password
+        Student ana = student("secret123");
+        ana.setActive(false);
+        when(studentRepository.findByEmailStudent("ana@studymatch.pt")).thenReturn(ana);
+
+        // Just "wrong credentials": without the password nobody learns the account is inactive
+        assertTrue(service.login("ana@studymatch.pt", "wrong").isEmpty());
+    }
 }
