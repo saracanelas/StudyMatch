@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { activateTeacher, createEnrollment, deactivateTeacher, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
+import { activateStudent, activateTeacher, createEnrollment, deactivateStudent, deactivateTeacher, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
 import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
@@ -140,6 +140,52 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
         try {
             await activateTeacher(teacher.id);
             showToast("success", `Docente ${teacher.name} ativado, sem UCs. Pode atribuir-lhas em "Editar".`);
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
+
+    // ---------- Students: activate / deactivate ----------
+
+    /**
+     * Asks for confirmation, deactivates the student and confirms it afterwards. The student leaves their units
+     * (and the saved groups); the history is kept: grades, quiz answers and role preferences.
+     */
+    async function handleDeactivateStudent(student) {
+        const confirmed = window.confirm(
+            `Tem a certeza que pretende desativar o estudante ${student.name} (nº ${student.number})?\n\n` +
+                "Deixa de conseguir iniciar sessão e, se tiver uma sessão aberta, perde o acesso. " +
+                "Deixa também de estar inscrito nas UCs e sai dos grupos guardados. " +
+                "O histórico é mantido: notas, respostas ao quiz e preferências de papéis. " +
+                "Pode voltar a ativá-lo mais tarde."
+        );
+        if (!confirmed) return;
+        try {
+            await deactivateStudent(student.id);
+            showToast(
+                "success",
+                `Estudante ${student.name} desativado. Já não consegue aceder ao sistema e deixou de estar inscrito nas UCs.`
+            );
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
+
+    /** Asks for confirmation and activates the student again, who is not associated with the units again. */
+    async function handleActivateStudent(student) {
+        const confirmed = window.confirm(
+            `Ativar o estudante ${student.name} (nº ${student.number})? Volta a conseguir iniciar sessão, ` +
+                "mas não volta a ficar inscrito nas UCs: pode reativá-lo em cada UC em \"Alunos das UCs\"."
+        );
+        if (!confirmed) return;
+        try {
+            await activateStudent(student.id);
+            showToast(
+                "success",
+                `Estudante ${student.name} ativado. Para o voltar a inscrever nas UCs, reative-o em "Alunos das UCs".`
+            );
             await reload();
         } catch (error) {
             showToast("error", error.message);
@@ -331,6 +377,8 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                             onSelectUnit={setSelectedGradesUnitId}
                             onNewStudent={() => setForm({ type: "student", id: null })}
                             onEditStudent={(id) => setForm({ type: "student", id })}
+                            onDeactivateStudent={handleDeactivateStudent}
+                            onActivateStudent={handleActivateStudent}
                             onEnroll={handleEnroll}
                             onUnenroll={handleUnenroll}
                             onLoadError={handleLoadError}

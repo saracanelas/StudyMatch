@@ -3,7 +3,7 @@ import { getEnrollmentsOfUnit } from "../api";
 import { Button, CodeBadge, CountPill, ErrorBanner, SearchInput } from "../components/ui";
 import { cx } from "../components/cx";
 import { formatGrade, initials, matchesQuery } from "../components/format";
-import { EditPill, Pagination, StatCard } from "../components/widgets";
+import { ActivationPill, EditPill, Pagination, StatCard, StatusPill } from "../components/widgets";
 import {
     BookIcon,
     CapIcon,
@@ -190,7 +190,7 @@ function DataTable({
             </div>
 
             <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-left">
+                <table className="w-full min-w-[640px] text-left">
                     <thead>
                         <tr className="border-y border-line text-[10px] font-medium tracking-wide text-muted uppercase">
                             {columns.map((column, index) => (
@@ -305,6 +305,8 @@ function StudentPanel({
     enrollments,
     units,
     onEdit,
+    onDeactivate,
+    onActivate,
     onEnroll,
     onUnenroll,
 }) {
@@ -365,13 +367,33 @@ function StudentPanel({
                         <span className="rounded-md bg-mint px-2 py-0.5 font-medium text-mint-ink">
                             Estudante
                         </span>
+
+                        {!student.active && <StatusPill active={false} />}
                     </div>
 
-                    <Button size="sm" onClick={onEdit}>
-                        <PencilIcon size={15} />
-                        Editar
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        {/* An inactive student cannot be edited: only "Ativar" is shown */}
+                        {student.active && (
+                            <Button size="sm" onClick={onEdit}>
+                                <PencilIcon size={15} />
+                                Editar
+                            </Button>
+                        )}
+
+                        <ActivationPill
+                            active={student.active}
+                            onDeactivate={onDeactivate}
+                            onActivate={onActivate}
+                        />
+                    </div>
                 </div>
+
+                {!student.active && (
+                    <p className="mt-3 rounded-lg bg-page px-3 py-2 text-xs text-muted">
+                        Estudante inativo: não consegue aceder ao sistema e deixou de estar inscrito nas UCs. O
+                        histórico (notas, quiz e preferências) é mantido; ative-o para o voltar a editar e inscrever.
+                    </p>
+                )}
 
                 <h2 className="mt-4 text-xl font-semibold break-words">
                     {student.name}
@@ -407,7 +429,7 @@ function StudentPanel({
             <div className="px-4 pt-4">
                 <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold">
-                        UCs e notas
+                        {student.active ? "UCs e notas" : "Histórico de UCs e notas"}
                     </h3>
 
                     <span className="text-[11px] text-muted">
@@ -444,10 +466,13 @@ function StudentPanel({
                                         label={`nota de ${unit?.name}`}
                                     />
 
-                                    <RemoveButton
-                                        label={`Anular inscrição em ${unit?.name}`}
-                                        onClick={() => onUnenroll(enrollment)}
-                                    />
+                                    {/* The history of an inactive student is read-only */}
+                                    {student.active && (
+                                        <RemoveButton
+                                            label={`Anular inscrição em ${unit?.name}`}
+                                            onClick={() => onUnenroll(enrollment)}
+                                        />
+                                    )}
                                 </li>
                             );
                         })}
@@ -459,28 +484,31 @@ function StudentPanel({
                 )}
             </div>
 
-            <div className="mt-auto border-t border-line p-4">
-                <p className="text-[13px] font-semibold">
-                    Inscrever numa UC
-                </p>
+            {/* An inactive student cannot be enrolled (the server refuses it with 409) */}
+            {student.active && (
+                <div className="mt-auto border-t border-line p-4">
+                    <p className="text-[13px] font-semibold">
+                        Inscrever numa UC
+                    </p>
 
-                <p className="mt-0.5 mb-3 text-[11px] text-muted">
-                    As UCs do curso do estudante aparecem primeiro.
-                </p>
+                    <p className="mt-0.5 mb-3 text-[11px] text-muted">
+                        As UCs do curso do estudante aparecem primeiro.
+                    </p>
 
-                <EnrollPicker
-                    options={available.map((unit) => ({
-                        value: unit.id,
-                        label: `${unit.code} · ${unit.name}${course?.unitIds.includes(unit.id) ? "" : " (fora do curso)"}`,
-                    }))}
-                    placeholder="Escolher UC…"
-                    emptyText="O estudante já está inscrito em todas as UCs do catálogo."
-                    buttonLabel="Inscrever"
-                    onEnroll={(unitId) =>
-                        onEnroll(student.id, unitId)
-                    }
-                />
-            </div>
+                    <EnrollPicker
+                        options={available.map((unit) => ({
+                            value: unit.id,
+                            label: `${unit.code} · ${unit.name}${course?.unitIds.includes(unit.id) ? "" : " (fora do curso)"}`,
+                        }))}
+                        placeholder="Escolher UC…"
+                        emptyText="O estudante já está inscrito em todas as UCs do catálogo."
+                        buttonLabel="Inscrever"
+                        onEnroll={(unitId) =>
+                            onEnroll(student.id, unitId)
+                        }
+                    />
+                </div>
+            )}
         </section>
     );
 }
@@ -659,8 +687,10 @@ function UnitPanel({
 
                 <EnrollPicker
                     options={students
+                        // Inactive students cannot be enrolled (the server refuses it with 409)
                         .filter(
-                            (student) => !enrolledIds.has(student.id)
+                            (student) =>
+                                student.active && !enrolledIds.has(student.id)
                         )
                         .sort((a, b) =>
                             a.name.localeCompare(b.name, "pt")
@@ -705,6 +735,8 @@ export default function StudentsPage({
     onSelectUnit,
     onNewStudent,
     onEditStudent,
+    onDeactivateStudent,
+    onActivateStudent,
     onEnroll,
     onUnenroll,
     onLoadError,
@@ -787,12 +819,12 @@ export default function StudentsPage({
         },
         {
             header: "Número",
-            className: "w-[15%] text-xs text-muted",
+            className: "w-[12%] text-xs text-muted",
             render: (student) => student.number,
         },
         {
             header: "Curso",
-            className: "w-[12%] text-xs text-muted",
+            className: "w-[10%] text-xs text-muted",
             render: (student) =>
                 coursesById.get(student.courseId)?.code ?? "—",
         },
@@ -808,13 +840,29 @@ export default function StudentsPage({
             render: (student) => formatGrade(student.gradeAverage),
         },
         {
+            header: "Estado",
+            className: "w-[10%]",
+            render: (student) => <StatusPill active={student.active} />,
+        },
+        {
             header: "Ações",
-            className: "w-[13%]",
+            className: "w-[20%]",
             render: (student, isSelected) => (
                 <div className="flex items-center justify-between gap-2">
-                    <EditPill
-                        onClick={() => onEditStudent(student.id)}
-                    />
+                    <div className="flex items-center gap-1.5">
+                        {/* An inactive student cannot be edited: only "Ativar" is shown */}
+                        {student.active && (
+                            <EditPill
+                                onClick={() => onEditStudent(student.id)}
+                            />
+                        )}
+
+                        <ActivationPill
+                            active={student.active}
+                            onDeactivate={() => onDeactivateStudent(student)}
+                            onActivate={() => onActivateStudent(student)}
+                        />
+                    </div>
 
                     {isSelected && (
                         <ChevronRightIcon
@@ -895,8 +943,8 @@ export default function StudentsPage({
                     </h1>
 
                     <p className="mt-1 text-sm text-muted">
-                        Registe estudantes, inscreva-os nas UCs e consulte as
-                        notas. As notas são lançadas pelos docentes; a média é
+                        Registe, ative e desative estudantes, inscreva-os nas UCs
+                        e consulte as notas. As notas são lançadas pelos docentes; a média é
                         ponderada pelos ECTS.
                     </p>
                 </div>
@@ -982,7 +1030,7 @@ export default function StudentsPage({
                         title="Estudantes"
                         count={students.length}
                         pluralNoun="estudantes"
-                        searchPlaceholder="Pesquisar por nome, número ou email..."
+                        searchPlaceholder="Pesquisar por nome, número, email ou estado..."
                         emptyText='Ainda não há estudantes. Crie o primeiro com “Novo estudante”.'
                         rows={students}
                         columns={studentColumns}
@@ -990,6 +1038,7 @@ export default function StudentsPage({
                             student.name,
                             student.number,
                             student.email,
+                            student.active ? "ativo" : "inativo",
                         ]}
                         selectedId={selectedStudent?.id}
                         onSelect={onSelectStudent}
@@ -1003,6 +1052,8 @@ export default function StudentsPage({
                         }
                         units={units}
                         onEdit={() => onEditStudent(selectedStudent.id)}
+                        onDeactivate={() => onDeactivateStudent(selectedStudent)}
+                        onActivate={() => onActivateStudent(selectedStudent)}
                         onEnroll={onEnroll}
                         onUnenroll={onUnenroll}
                     />
@@ -1038,7 +1089,7 @@ export default function StudentsPage({
                     <InfoIcon size={14} />
 
                     {isStudentsTab
-                        ? "Selecione um estudante para o inscrever em UCs e consultar as notas."
+                        ? "Selecione um estudante para o inscrever em UCs e consultar as notas. Um estudante inativo não consegue aceder ao sistema, deixa de estar inscrito nas UCs e só pode ser editado depois de ativado."
                         : "Selecione uma UC para consultar as notas de todos os inscritos."}
                 </p>
 

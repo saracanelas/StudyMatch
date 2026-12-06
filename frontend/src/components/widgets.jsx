@@ -108,3 +108,35 @@ export function EditPill({ onClick }) {
         </button>
     );
 }
+
+/** Pill with the state of an account (teacher or student): "Ativo" (green) or "Inativo" (grey). */
+export function StatusPill({ active }) {
+    return active ? (
+        <span className="rounded-md bg-mint px-2 py-0.5 text-[11px] font-medium text-mint-ink">Ativo</span>
+    ) : (
+        <span className="rounded-md bg-page px-2 py-0.5 text-[11px] font-medium text-muted">Inativo</span>
+    );
+}
+
+/**
+ * "Desativar" (red) button for an active account, or "Ativar" (blue) for an inactive one. The click does not
+ * reach the table row, so it does not also select the row.
+ */
+export function ActivationPill({ active, onDeactivate, onActivate }) {
+    return (
+        <button
+            type="button"
+            onClick={(event) => {
+                event.stopPropagation();
+                if (active) onDeactivate();
+                else onActivate();
+            }}
+            className={cx(
+                "rounded-md px-2 py-1 text-xs font-medium hover:brightness-95",
+                active ? "bg-red-50 text-red-600" : "bg-sky text-sky-ink"
+            )}
+        >
+            {active ? "Desativar" : "Ativar"}
+        </button>
+    );
+}

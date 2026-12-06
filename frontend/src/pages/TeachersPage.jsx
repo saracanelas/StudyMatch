@@ -1,21 +1,12 @@
 import { useMemo, useState } from "react";
 import { Button, CountPill, ErrorBanner, SearchInput } from "../components/ui";
 import { initials, matchesQuery } from "../components/format";
-import { EditPill, Pagination } from "../components/widgets";
+import { ActivationPill, EditPill, Pagination, StatusPill } from "../components/widgets";
 import { InfoIcon, PlusIcon } from "../components/Icons";
 
 const PAGE_SIZE = 7;
 
 const formatTime = (date) => date?.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
-
-/** Pill with the state of a teacher: "Ativo" (green) or "Inativo" (grey). */
-function StatusPill({ active }) {
-    return active ? (
-        <span className="rounded-md bg-mint px-2 py-0.5 text-[11px] font-medium text-mint-ink">Ativo</span>
-    ) : (
-        <span className="rounded-md bg-page px-2 py-0.5 text-[11px] font-medium text-muted">Inativo</span>
-    );
-}
 
 /**
  * "Docentes" page: searchable, paginated list of teachers, the UCs they teach and whether they are active, with
@@ -127,26 +118,12 @@ export default function TeachersPage({
                                         <td className="pr-4">
                                             <div className="flex items-center gap-1.5">
                                                 {/* An inactive teacher cannot be edited: only "Ativar" is shown */}
-                                                {teacher.active ? (
-                                                    <>
-                                                        <EditPill onClick={() => onEditTeacher(teacher.id)} />
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onDeactivateTeacher(teacher)}
-                                                            className="rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600 hover:brightness-95"
-                                                        >
-                                                            Desativar
-                                                        </button>
-                                                    </>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => onActivateTeacher(teacher)}
-                                                        className="rounded-md bg-sky px-2 py-1 text-xs font-medium text-sky-ink hover:brightness-95"
-                                                    >
-                                                        Ativar
-                                                    </button>
-                                                )}
+                                                {teacher.active && <EditPill onClick={() => onEditTeacher(teacher.id)} />}
+                                                <ActivationPill
+                                                    active={teacher.active}
+                                                    onDeactivate={() => onDeactivateTeacher(teacher)}
+                                                    onActivate={() => onActivateTeacher(teacher)}
+                                                />
                                             </div>
                                         </td>
                                     </tr>

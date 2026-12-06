@@ -38,7 +38,7 @@ const curricularUnitFromApi = (unit) => ({
     ects: unit.ects,
 });
 
-/** Student: { id, number, name, email, birthday, enrollmentYear, courseId, gradeAverage }. */
+/** Student: { id, number, name, email, birthday, enrollmentYear, courseId, gradeAverage, active }. */
 const studentFromApi = (student) => ({
     id: student.idStudent,
     number: student.numberStudent,
@@ -48,6 +48,7 @@ const studentFromApi = (student) => ({
     enrollmentYear: student.enrollmentYear,
     courseId: student.course?.idCourse ?? null,
     gradeAverage: student.gradeAverage ?? null,
+    active: student.active ?? true,
 });
 
 /** Student as expected by the backend, from the form data of StudentFormPage. */
@@ -229,6 +230,16 @@ export async function updateStudent(id, student) {
         body: JSON.stringify(studentToApi(student)),
     });
     return studentFromApi(updatedStudent);
+}
+
+/** Deactivates a student: they can no longer log in, and an open session ends on its next request. */
+export async function deactivateStudent(id) {
+    return studentFromApi(await sendRequest(`/students/${id}/deactivate`, { method: "PATCH" }));
+}
+
+/** Activates a student again, so they can log in again. */
+export async function activateStudent(id) {
+    return studentFromApi(await sendRequest(`/students/${id}/activate`, { method: "PATCH" }));
 }
 
 // ---------- Administrators ----------
