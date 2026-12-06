@@ -45,8 +45,8 @@ public class StudentService {
     }
 
     /**
-     * Saves a new student, refusing it if the student number or e-mail is already in use
-     * or if the indicated course does not exist. The grade average starts empty.
+     * Saves a new student, refusing it without a course (400), if the student number or e-mail is already in use
+     * (409) or if the indicated course does not exist (404). The grade average starts empty.
      */
     @Transactional
     public Student createStudent(StudentRequest newStudent) {
@@ -58,7 +58,8 @@ public class StudentService {
     }
 
     /**
-     * Changes the data of an existing student, keeping student numbers and e-mails unique.
+     * Changes the data of an existing student, keeping student numbers and e-mails unique. The course is
+     * required here too (400 without it, 404 if it does not exist).
      * The grade average is not changed here: it only depends on the grades.
      */
     @Transactional
@@ -79,6 +80,8 @@ public class StudentService {
      * are not used by another student (`ownId` is the id of the student being edited, or null).
      */
     private void copyFields(StudentRequest source, Student target, Long ownId) {
+        // Checked first, so nothing is changed when the course is missing or does not exist
+        Course course = findCourse(source.idCourse());
         String number = source.numberStudent().trim();
         String email = source.emailStudent().trim().toLowerCase();
 
@@ -96,15 +99,16 @@ public class StudentService {
         target.setEmailStudent(email);
         target.setBirthday(source.birthday());
         target.setEnrollmentYear(source.enrollmentYear());
-        target.setCourse(findCourse(source.idCourse()));
+        target.setCourse(course);
     }
 
     /**
-     * Returns the stored course with the id sent by the client, or null if none was sent.
+     * Returns the stored course with the id sent by the client: 400 if none was sent (the course is required,
+     * issue #106), 404 if it does not exist.
      */
     private Course findCourse(Long idCourse) {
         if (idCourse == null) {
-            return null;
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indique o curso do estudante");
         }
         return courseRepository.findById(idCourse)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,

@@ -17,7 +17,7 @@ import java.time.LocalDate;
 /**
  * A student registered in StudyMatch (entity Student of the UML).
  * Each student has a unique student number and e-mail, the year in which they enrolled
- * and, optionally, a birthday and the course they attend.
+ * the course they attend and, optionally, a birthday.
  * The grade average is calculated by the server from the grades of the enrolled curricular units.
  */
 @Entity
@@ -63,7 +63,8 @@ public class Student {
     private Integer enrollmentYear;
 
 
-    // Course the student attends; null while the student is not placed in a course.
+    // Course the student attends. Required since issue #106: the application no longer saves students without a
+    // course, but the column still accepts null so that older rows without a course keep loading.
     // Its curricular units are left out of the JSON to keep student responses small.
     @ManyToOne
     @JoinColumn(name = "idCourse")
@@ -141,7 +142,7 @@ public class Student {
     }
 
     /**
-     * Returns the course the student attends, or null if none.
+     * Returns the course the student attends (null only for students saved before the course was required).
      */
     public Course getCourse() {
         return course;

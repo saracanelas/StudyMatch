@@ -12,7 +12,9 @@ import java.time.LocalDate;
 
 /**
  * Data the client sends to create or update a student. It has no id nor grade average,
- * so the client cannot control them. The course is sent as { "idCourse": 1 } or omitted.
+ * so the client cannot control them. The course is required and is sent as { "idCourse": 1 } (issue #106).
+ * It has no @NotNull on purpose: the service checks it, so a missing course gets the Portuguese message
+ * "Indique o curso do estudante" instead of the generic list of invalid fields.
  *{@code password}: required when creating; when editing, only updated if provided (null/empty keeps the current value).
  */
 public record StudentRequest(
