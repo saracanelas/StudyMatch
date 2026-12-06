@@ -123,7 +123,8 @@ export function readStudents(rows, courses) {
     if (missing.length > 0) {
         return { students: [], errors: [], fileError: `Faltam colunas obrigatórias: ${missing.join(", ")}.` };
     }
-    if (dataRows.length > MAX_STUDENTS) {
+    // Blank lines are skipped below, so they do not count for the limit
+    if (dataRows.filter((cells) => cells.some((cell) => cell.trim() !== "")).length > MAX_STUDENTS) {
         return { students: [], errors: [], fileError: `O ficheiro tem mais de ${MAX_STUDENTS} linhas.` };
     }
     const todayText = today();

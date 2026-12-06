@@ -190,8 +190,9 @@ checks below are tests in `RoleDistributionAlgorithmTest`, so they run on every 
 Before step 4, with the serpentine alone, small units reached the best possible in only about 1 in 4
 cases, and could be more than 6 points from it.
 
-Speed: about 3 ms for 120 students and under 0.2 s for 500, so the distribution can still be
-calculated on every request.
+Speed (measured on a development laptop): about 3 ms for 120 students and up to about 180 ms for 500
+(groups of 3 are the slowest; groups of 5 or 6 take under 80 ms). The time grows roughly with the cube of
+the number of students, so units much larger than 500 would need a faster step 4.
 
 Repeating step 4 from several shuffled starting points was also tried. It reaches the best possible
 more often in small units (96% of the cases), but in units of 20 to 60 students it only lowered the

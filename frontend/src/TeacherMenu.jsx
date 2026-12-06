@@ -55,7 +55,7 @@ export default function TeacherMenu({ user, onLogout }) {
             </div>
         );
     } else if (section === "students") {
-    page = <TeacherGradesPage units={units} onNotify={showToast} />;
+        page = <TeacherGradesPage units={units} onNotify={showToast} />;
     } else if (section === "assignments") {
         page = <AssignmentsPage units={units} onNotify={showToast} onOpen={openAssignment} initialUnitId={selection?.unitId} />;
     } else if (section === "groups") {

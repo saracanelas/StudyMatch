@@ -34,7 +34,7 @@ export default function StudentMenu({ user, onLogout }) {
             </div>
         );
     } else if (section === "myUnits") {
-    page = <MyUnitsPage studentNumber={studentNumber} />;
+        page = <MyUnitsPage studentNumber={studentNumber} />;
     } else if (section === "quiz") {
         page = <QuizPage studentNumber={studentNumber} onNotify={showToast} />;
     } else if (section === "rolePreferences") {

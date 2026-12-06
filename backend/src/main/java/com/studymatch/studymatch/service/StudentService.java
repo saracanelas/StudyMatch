@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class StudentService {
@@ -120,6 +121,15 @@ public class StudentService {
         return studentRepository.saveAll(students).size();
     }
 
+    /** The names of the columns of the import file, shown to the administrator instead of the Java field names. */
+    private static final Map<String, String> FIELD_LABELS = Map.of(
+            "numberStudent", "número",
+            "nameStudent", "nome",
+            "emailStudent", "email",
+            "enrollmentYear", "ano",
+            "birthday", "nascimento",
+            "password", "palavra-passe");
+
     /**
      * Checks one row of an import with the same rules as creating one student (fields, course, number and
      * e-mail free in the database) plus no repeated number or e-mail inside the file. Nothing is saved here.
@@ -130,6 +140,7 @@ public class StudentService {
         }
         String invalidFields = validator.validate(sent).stream()
                 .map(violation -> violation.getPropertyPath().toString())
+                .map(field -> FIELD_LABELS.getOrDefault(field, field))
                 .distinct()
                 .sorted()
                 .collect(Collectors.joining(", "));

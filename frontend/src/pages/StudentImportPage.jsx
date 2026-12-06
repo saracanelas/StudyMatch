@@ -95,7 +95,7 @@ export default function StudentImportPage({ courses, onCancel, onFinished }) {
                     {createdCount === null && (
                         <Button size="lg" variant="primary" type="submit" disabled={!canImport}>
                             <PlusIcon size={18} />
-                            {isImporting ? "A importar…" : `Importar ${parsed?.students.length ?? 0} estudantes`}
+                            {isImporting ? "A importar…" : `Importar ${parsed?.students.length ?? 0} estudante(s)`}
                         </Button>
                     )}
                 </>
