@@ -2,6 +2,7 @@ package com.studymatch.studymatch.service;
 
 import com.studymatch.studymatch.dto.RoleDistributionResponse;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.model.Student;
@@ -33,9 +34,11 @@ class RoleDistributionServiceTest {
     private StudentRepository studentRepository;
     private RoleDistributionService service;
 
-    // Unit SQ with groups of 2: one Leader and one Tester per group
-    private final GroupConfiguration configuration = new GroupConfiguration(
-            new CurricularUnit(1L, "SQ", "Software Quality"), 2, List.of("Leader", "Tester"));
+    // Assignment 1: "Projeto 1" of SQ in 2026/27; its groups use the SQ students of that year
+    private final GroupAssignment assignment =
+            new GroupAssignment(new CurricularUnit(1L, "SQ", "Software Quality"), "2026/27", "Projeto 1", null);
+    // Groups of 2: one Leader and one Tester per group
+    private final GroupConfiguration configuration = new GroupConfiguration(assignment, 2, List.of("Leader", "Tester"));
 
     /**
      * Runs before each test: creates fresh mocks and the service under test, and makes unit 1 return the
@@ -65,7 +68,7 @@ class RoleDistributionServiceTest {
     @DisplayName("getDistribution returns the roles, the groups and who did not submit preferences")
     void distribution() {
         // 4 students enrolled; "4" did not answer; "99" answered but is no longer enrolled, so must be ignored
-        when(enrollmentService.getStudents(1L)).thenReturn(List.of("1", "2", "3", "4"));
+        when(enrollmentService.getStudents(1L, "2026/27")).thenReturn(List.of("1", "2", "3", "4"));
         when(preferenceRepository.findByGroupConfigurationIdConfiguration(any())).thenReturn(List.of(
                 new RolePreference(configuration, "1", List.of("Leader", "Tester")),
                 new RolePreference(configuration, "2", List.of("Tester", "Leader")),
@@ -78,7 +81,7 @@ class RoleDistributionServiceTest {
         RoleDistributionResponse response = service.getDistribution(1L);
 
         // General data: 4 students in groups of 2 gives 2 groups
-        assertEquals(1L, response.idUnit());
+        assertEquals(1L, response.idAssignment());
         assertEquals(4, response.numberOfStudents());
         assertEquals(2, response.groupSize());
         assertEquals(2, response.numberOfGroups());
@@ -107,7 +110,7 @@ class RoleDistributionServiceTest {
     @DisplayName("safeguard: students without an average or without a Student record are still distributed")
     void studentsWithoutAverageSafeguard() {
         // Not expected in practice; checks that the distribution still works instead of failing
-        when(enrollmentService.getStudents(1L)).thenReturn(List.of("1", "2", "3"));
+        when(enrollmentService.getStudents(1L, "2026/27")).thenReturn(List.of("1", "2", "3"));
         when(preferenceRepository.findByGroupConfigurationIdConfiguration(any())).thenReturn(List.of());
         when(studentRepository.findByNumberStudentIn(any())).thenReturn(List.of(
                 student("1", "Ana", 15.0), student("2", "Bruno", null))); // "3" has no Student record
@@ -130,7 +133,7 @@ class RoleDistributionServiceTest {
     @DisplayName("safeguard: a group where nobody has an average has a null average")
     void groupWithoutAverages() {
         // Not expected in practice: with no averages there is nothing to calculate, so the group average is null
-        when(enrollmentService.getStudents(1L)).thenReturn(List.of("1", "2"));
+        when(enrollmentService.getStudents(1L, "2026/27")).thenReturn(List.of("1", "2"));
         when(preferenceRepository.findByGroupConfigurationIdConfiguration(any())).thenReturn(List.of());
         when(studentRepository.findByNumberStudentIn(any())).thenReturn(List.of(
                 student("1", "Ana", null), student("2", "Bruno", null)));
@@ -145,18 +148,40 @@ class RoleDistributionServiceTest {
     @DisplayName("getDistribution returns 409 when the unit forms its groups in cold start mode (no roles)")
     void coldStartConfiguration() {
         when(configurationService.getConfiguration(1L))
-                .thenReturn(GroupConfiguration.coldStart(new CurricularUnit(1L, "SQ", "Software Quality"), 2));
+                .thenReturn(GroupConfiguration.coldStart(assignment, 2));
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.getDistribution(1L));
 
         assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        // The message names the assignment, since one unit can have assignments in both modes
+        assertEquals("O trabalho \"Projeto 1\" forma os grupos em modo cold start, sem roles", e.getReason());
         verifyNoInteractions(enrollmentService);
+    }
+
+    @Test
+    @DisplayName("getDistribution uses only the students of the unit in the assignment's academic year")
+    void studentsOfTheAssignmentYear() {
+        // Assignment 3 is "Projeto 1" of SQ in 2025/26: last year's students were 7 and 8
+        GroupAssignment lastYear =
+                new GroupAssignment(new CurricularUnit(1L, "SQ", "Software Quality"), "2025/26", "Projeto 1", null);
+        when(configurationService.getConfiguration(3L))
+                .thenReturn(new GroupConfiguration(lastYear, 2, List.of("Leader", "Tester")));
+        when(enrollmentService.getStudents(1L, "2025/26")).thenReturn(List.of("7", "8"));
+        when(studentRepository.findByNumberStudentIn(any())).thenReturn(List.of(student("7", "Gil", 15.0),
+                student("8", "Hugo", 13.0)));
+
+        RoleDistributionResponse response = service.getDistribution(3L);
+
+        // One group with last year's two students; this year's students were never asked for
+        assertEquals(List.of("7", "8"), response.groups().get(0).members().stream()
+                .map(member -> member.studentNumber()).sorted().toList());
+        verify(enrollmentService, never()).getStudents(1L, "2026/27");
     }
 
     @Test
     @DisplayName("getDistribution returns 400 when the unit has no students")
     void noStudents() {
-        when(enrollmentService.getStudents(1L)).thenReturn(List.of());
+        when(enrollmentService.getStudents(1L, "2026/27")).thenReturn(List.of());
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.getDistribution(1L));
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
@@ -165,7 +190,7 @@ class RoleDistributionServiceTest {
     }
 
     @Test
-    @DisplayName("getDistribution keeps the 404 when the unit has no configuration")
+    @DisplayName("getDistribution keeps the 404 when the assignment has no configuration")
     void noConfiguration() {
         // The 404 comes from GroupConfigurationService; the service must let it through unchanged
         when(configurationService.getConfiguration(2L))

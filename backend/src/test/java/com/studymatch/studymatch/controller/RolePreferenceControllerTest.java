@@ -1,6 +1,7 @@
 package com.studymatch.studymatch.controller;
 
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.service.RolePreferenceService;
@@ -23,8 +24,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class RolePreferenceControllerTest {
 
-    private static final String PREFERENCE_URL = "/api/units/1/role-preferences/12345";
+    private static final String PREFERENCE_URL = "/api/assignments/1/role-preferences/12345";
     private static final String BODY = "{\"rankedRoles\":[\"Tester\",\"Líder\"]}";
+
+    /** "Projeto 1" of SQ, the assignment the configuration belongs to (issue #115). */
+    private static final GroupAssignment ASSIGNMENT =
+            new GroupAssignment(new CurricularUnit(1L, "SQ", "Software Quality"), "2026/27", "Projeto 1", null);
 
     private RolePreferenceService service;
     private MockMvc mockMvc;
@@ -38,7 +43,7 @@ class RolePreferenceControllerTest {
 
     private static RolePreference preference() {
         GroupConfiguration configuration = new GroupConfiguration(
-                new CurricularUnit(1L, "SQ", "Software Quality"), 2, List.of("Líder", "Tester"));
+                ASSIGNMENT, 2, List.of("Líder", "Tester"));
         return new RolePreference(configuration, "12345", List.of("Tester", "Líder"));
     }
 
@@ -47,7 +52,7 @@ class RolePreferenceControllerTest {
     void getRoles() throws Exception {
         when(service.getAvailableRoles(1L)).thenReturn(List.of("Líder", "Tester"));
 
-        mockMvc.perform(get("/api/units/1/roles"))
+        mockMvc.perform(get("/api/assignments/1/roles"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0]").value("Líder"));
@@ -58,7 +63,7 @@ class RolePreferenceControllerTest {
     void getRolesNotFound() throws Exception {
         when(service.getAvailableRoles(1L)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Sem configuração"));
 
-        mockMvc.perform(get("/api/units/1/roles"))
+        mockMvc.perform(get("/api/assignments/1/roles"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Sem configuração"));
     }

@@ -1,10 +1,11 @@
 package com.studymatch.studymatch.controller;
 
-import com.studymatch.studymatch.dto.CurricularUnitResponse;
+import com.studymatch.studymatch.dto.GroupAssignmentResponse;
+import com.studymatch.studymatch.model.AssignmentStatus;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.model.Notification;
-import com.studymatch.studymatch.service.EnrollmentService;
+import com.studymatch.studymatch.service.GroupAssignmentService;
 import com.studymatch.studymatch.service.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,41 +24,49 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class StudentControllerTest {
 
-    private EnrollmentService enrollmentService;
+    private GroupAssignmentService assignmentService;
     private NotificationService notificationService;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        enrollmentService = Mockito.mock(EnrollmentService.class);
+        assignmentService = Mockito.mock(GroupAssignmentService.class);
         notificationService = Mockito.mock(NotificationService.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new StudentController(enrollmentService, notificationService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new StudentController(assignmentService, notificationService))
                 .setControllerAdvice(new ApiErrorHandler()).build();
     }
 
-    @Test
-    @DisplayName("GET /units returns the open units of the student")
-    void getOpenUnits() throws Exception {
-        when(enrollmentService.getOpenUnits("12345"))
-                .thenReturn(List.of(new CurricularUnitResponse(1L, "SQ", "Software Quality")));
+    /** "Projeto 1" of SQ this year, configured by roles, still without groups. */
+    private static GroupAssignmentResponse projeto1() {
+        return new GroupAssignmentResponse(3L, 1L, "SQ", "Software Quality", "2026/27", "Projeto 1",
+                AssignmentStatus.OPEN, null, "Rui", GroupFormationMode.ROLES, 4, 0);
+    }
 
-        mockMvc.perform(get("/api/students/12345/units"))
+    @Test
+    @DisplayName("GET /assignments returns the assignments of the student, with their unit")
+    void getAssignments() throws Exception {
+        // Without a mode the service is asked for every assignment (cold start included)
+        when(assignmentService.getStudentAssignments("12345", null)).thenReturn(List.of(projeto1()));
+
+        // The page shows the assignment and its unit
+        mockMvc.perform(get("/api/students/12345/assignments"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idAssignment").value(3))
+                .andExpect(jsonPath("$[0].name").value("Projeto 1"))
                 .andExpect(jsonPath("$[0].codeUnit").value("SQ"));
     }
 
     @Test
-    @DisplayName("GET /units?mode=ROLES returns only the units with a configuration by roles")
-    void getOpenUnitsWithRoles() throws Exception {
-        // The service answers with the units of the given mode; here only SQ uses roles
-        when(enrollmentService.getOpenUnits("12345", GroupFormationMode.ROLES))
-                .thenReturn(List.of(new CurricularUnitResponse(1L, "SQ", "Software Quality")));
+    @DisplayName("GET /assignments?mode=ROLES passes the mode to the service")
+    void getAssignmentsWithRoles() throws Exception {
+        // The service answers with the assignments of the given mode; here only "Projeto 1" uses roles
+        when(assignmentService.getStudentAssignments("12345", GroupFormationMode.ROLES)).thenReturn(List.of(projeto1()));
 
         // The query parameter reaches the service as the enum value
-        mockMvc.perform(get("/api/students/12345/units").param("mode", "ROLES"))
+        mockMvc.perform(get("/api/students/12345/assignments").param("mode", "ROLES"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].codeUnit").value("SQ"));
+                .andExpect(jsonPath("$[0].mode").value("ROLES"));
     }
 
     @Test

@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class RoleDistributionControllerTest {
 
-    private static final String URL = "/api/units/1/role-distribution";
+    private static final String URL = "/api/assignments/1/role-distribution";
 
     private RoleDistributionService service;
     private MockMvc mockMvc;

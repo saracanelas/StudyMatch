@@ -3,7 +3,9 @@ package com.studymatch.studymatch;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.repository.CourseRepository;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
+import com.studymatch.studymatch.repository.GroupRepository;
 import com.studymatch.studymatch.repository.RolePreferenceRepository;
 import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
@@ -43,7 +45,8 @@ class DataSeederRunTest {
 
         seeder = new DataSeeder(mock(CourseRepository.class), unitRepository, mock(TeacherRepository.class),
                 studentRepository, mock(StudentCurricularUnitRepository.class), mock(UnitEnrollmentRepository.class),
-                mock(GroupConfigurationRepository.class), mock(RolePreferenceRepository.class), transactionManager);
+                mock(GroupAssignmentRepository.class), mock(GroupConfigurationRepository.class),
+                mock(RolePreferenceRepository.class), mock(GroupRepository.class), transactionManager);
     }
 
     @Test

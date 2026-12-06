@@ -2,9 +2,11 @@ package com.studymatch.studymatch.security;
 
 import com.studymatch.studymatch.dto.AuthResult;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.model.StudentCurricularUnit;
 import com.studymatch.studymatch.model.UserRole;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
 import com.studymatch.studymatch.service.EnrollmentService;
 import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
@@ -41,13 +43,15 @@ class AccessControlTest {
     private EnrollmentService enrollmentService;
     private AccessControl access;
     private StudentCurricularUnitRepository enrollmentRepository;
+    private GroupAssignmentRepository assignmentRepository;
 
     @BeforeEach
     void setUp() {
         teacherRepository = Mockito.mock(TeacherRepository.class);
         enrollmentService = Mockito.mock(EnrollmentService.class);
         enrollmentRepository = Mockito.mock(StudentCurricularUnitRepository.class);
-        access = new AccessControl(teacherRepository, enrollmentService, enrollmentRepository);
+        assignmentRepository = Mockito.mock(GroupAssignmentRepository.class);
+        access = new AccessControl(teacherRepository, enrollmentService, enrollmentRepository, assignmentRepository);
     }
 
     @AfterEach
@@ -139,31 +143,76 @@ class AccessControlTest {
         verify(teacherRepository, never()).existsByIdTeacherAndCurricularUnits_IdUnit(any(), any());
     }
 
-    // ---------- isEnrolledInUnit ----------
+    // ---------- Group assignments (issue #115) ----------
 
-    @Test
-    @DisplayName("isEnrolledInUnit asks whether the logged-in student is actively enrolled in the unit")
-    void enrolledInUnit() {
-        when(enrollmentService.isEnrolled(3L, "20240001")).thenReturn(true);
-        when(enrollmentService.isEnrolled(4L, "20240001")).thenReturn(false);
-        logIn(STUDENT);
-
-        assertTrue(access.isEnrolledInUnit(3L));
-        assertFalse(access.isEnrolledInUnit(4L));
+    /** Assignment 5 is "Projeto 1" of unit 3 (SQ) in 2026/27; assignment 6 does not exist. */
+    private void givenAssignment() {
+        GroupAssignment assignment = new GroupAssignment(new CurricularUnit(3L, "SQ", "Software Quality"),
+                "2026/27", "Projeto 1", null);
+        when(assignmentRepository.findById(5L)).thenReturn(Optional.of(assignment));
+        when(assignmentRepository.findById(6L)).thenReturn(Optional.empty());
     }
 
     @Test
-    @DisplayName("isEnrolledInUnit is false without a session, for another role or for a student without number")
-    void enrolledInUnitRejected() {
-        assertFalse(access.isEnrolledInUnit(3L));
-
+    @DisplayName("teachesAssignment is true only when the logged-in teacher teaches the unit of the assignment")
+    void teachesAssignment() {
+        givenAssignment();
+        // Teacher 7 teaches unit 3
+        when(teacherRepository.existsByIdTeacherAndCurricularUnits_IdUnit(7L, 3L)).thenReturn(true);
         logIn(TEACHER);
-        assertFalse(access.isEnrolledInUnit(3L));
 
+        assertTrue(access.teachesAssignment(5L));
+        // An assignment that does not exist is not taught by anyone
+        assertFalse(access.teachesAssignment(6L));
+    }
+
+    @Test
+    @DisplayName("teachesAssignment is false for a teacher of another unit, other roles and without a session")
+    void teachesAssignmentRejected() {
+        givenAssignment();
+        // Teacher 7 does not teach unit 3
+        when(teacherRepository.existsByIdTeacherAndCurricularUnits_IdUnit(7L, 3L)).thenReturn(false);
+        logIn(TEACHER);
+        assertFalse(access.teachesAssignment(5L));
+
+        // Without a session and as the admin, the database is not even asked
+        SecurityContextHolder.clearContext();
+        assertFalse(access.teachesAssignment(5L));
+        logIn(ADMIN);
+        assertFalse(access.teachesAssignment(5L));
+        verify(assignmentRepository, Mockito.times(1)).findById(5L);
+    }
+
+    @Test
+    @DisplayName("isEnrolledInAssignment asks whether the student is enrolled in the unit in the assignment's year")
+    void enrolledInAssignment() {
+        givenAssignment();
+        // Ana is enrolled in unit 3 in 2026/27, the year of the assignment
+        when(enrollmentService.isEnrolled(3L, "20240001", "2026/27")).thenReturn(true);
+        logIn(STUDENT);
+
+        assertTrue(access.isEnrolledInAssignment(5L));
+        // An assignment that does not exist: false
+        assertFalse(access.isEnrolledInAssignment(6L));
+    }
+
+    @Test
+    @DisplayName("isEnrolledInAssignment is false for a student of another year, other roles and without a number")
+    void enrolledInAssignmentRejected() {
+        givenAssignment();
+        // Ana is not enrolled in unit 3 in 2026/27 (e.g. she took it in another year)
+        when(enrollmentService.isEnrolled(3L, "20240001", "2026/27")).thenReturn(false);
+        logIn(STUDENT);
+        assertFalse(access.isEnrolledInAssignment(5L));
+
+        // Without a session, as a teacher or as a student without number: false, without asking the enrollments
+        SecurityContextHolder.clearContext();
+        assertFalse(access.isEnrolledInAssignment(5L));
+        logIn(TEACHER);
+        assertFalse(access.isEnrolledInAssignment(5L));
         logIn(STUDENT_WITHOUT_NUMBER);
-        assertFalse(access.isEnrolledInUnit(3L));
-
-        verify(enrollmentService, never()).isEnrolled(any(), any());
+        assertFalse(access.isEnrolledInAssignment(5L));
+        verify(enrollmentService, Mockito.times(1)).isEnrolled(any(), any(), any());
     }
 
     @Test

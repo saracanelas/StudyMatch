@@ -1,12 +1,14 @@
 package com.studymatch.studymatch.service;
 
-import com.studymatch.studymatch.dto.CurricularUnitResponse;
+import com.studymatch.studymatch.model.AssignmentStatus;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.Group;
-import com.studymatch.studymatch.model.GroupFormationMode;
+import com.studymatch.studymatch.model.GroupAssignment;
+import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.StudentGroup;
 import com.studymatch.studymatch.model.UnitEnrollment;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
 import com.studymatch.studymatch.repository.StudentGroupRepository;
 import com.studymatch.studymatch.repository.UnitEnrollmentRepository;
@@ -24,10 +26,18 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+/**
+ * Unit tests of {@link EnrollmentService}, with the repositories mocked. The enrollments are per academic year
+ * (issue #115): the administrator always works in the current one, {@link #YEAR}.
+ */
 class EnrollmentServiceTest {
+
+    /** The current academic year, the one the administrator works in. */
+    private static final String YEAR = AcademicYears.current();
 
     private UnitEnrollmentRepository enrollmentRepository;
     private CurricularUnitRepository unitRepository;
+    private GroupAssignmentRepository assignmentRepository;
     private GroupConfigurationRepository configurationRepository;
     private StudentGroupRepository studentGroupRepository;
     private NotificationService notificationService;
@@ -38,46 +48,76 @@ class EnrollmentServiceTest {
     void setUp() {
         enrollmentRepository = Mockito.mock(UnitEnrollmentRepository.class);
         unitRepository = Mockito.mock(CurricularUnitRepository.class);
+        assignmentRepository = Mockito.mock(GroupAssignmentRepository.class);
         configurationRepository = Mockito.mock(GroupConfigurationRepository.class);
         studentGroupRepository = Mockito.mock(StudentGroupRepository.class);
         notificationService = Mockito.mock(NotificationService.class);
-        service = new EnrollmentService(enrollmentRepository, unitRepository, configurationRepository,
-                studentGroupRepository, notificationService);
+        service = new EnrollmentService(enrollmentRepository, unitRepository, assignmentRepository,
+                configurationRepository, studentGroupRepository, notificationService);
         when(unitRepository.findById(1L)).thenReturn(Optional.of(unit));
     }
 
-    /** An enrollment of the student in the unit that was removed, i.e. inactive. */
+    /** An enrollment of the student in the unit this year. */
+    private UnitEnrollment active(String number) {
+        return new UnitEnrollment(unit, number, YEAR);
+    }
+
+    /** An enrollment of the student in the unit this year that was removed, i.e. inactive. */
     private UnitEnrollment inactive(String number) {
-        UnitEnrollment enrollment = new UnitEnrollment(unit, number);
+        UnitEnrollment enrollment = active(number);
         enrollment.setActive(false);
         return enrollment;
     }
 
-    /** A saved place of the student in group 1 of the unit, active or not. */
-    private StudentGroup placeInGroup(String number, boolean active) {
-        Group group = new Group(unit, 1, 14.0);
+    /** Makes the repository find the given enrollment of the student this year. */
+    private void givenEnrollment(String number, UnitEnrollment enrollment) {
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumberAndAcademicYear(1L, number, YEAR))
+                .thenReturn(Optional.ofNullable(enrollment));
+    }
+
+    /** A saved place of the student in group 1 of an assignment of the unit this year, active or not. */
+    private StudentGroup placeInGroup(String assignmentName, String number, boolean active) {
+        Group group = new Group(new GroupAssignment(unit, YEAR, assignmentName, null), 1, 14.0);
         group.addMember(number, 14.0, "Leader", 1);
         StudentGroup place = group.getMembers().get(0);
         place.setActive(active);
-        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, number))
-                .thenReturn(Optional.of(place));
         return place;
     }
 
+    /** Makes the repository find the given places of the student in this year's groups of the unit. */
+    private void givenPlaces(String number, StudentGroup... places) {
+        when(studentGroupRepository.findByGroupAssignmentCurricularUnitIdUnitAndGroupAssignmentAcademicYearAndStudentNumber(
+                1L, YEAR, number)).thenReturn(List.of(places));
+    }
+
     @Test
-    @DisplayName("getStudents returns the active student numbers of the unit")
+    @DisplayName("getStudents returns the active student numbers of the unit this year")
     void getStudents() {
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndActiveOrderByStudentNumber(1L, true))
-                .thenReturn(List.of(new UnitEnrollment(unit, "111"), new UnitEnrollment(unit, "222")));
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndAcademicYearAndActiveOrderByStudentNumber(1L, YEAR, true))
+                .thenReturn(List.of(active("111"), active("222")));
 
         assertEquals(List.of("111", "222"), service.getStudents(1L));
+    }
+
+    @Test
+    @DisplayName("getStudents with an academic year returns the students of that year only")
+    void getStudentsOfAYear() {
+        // Last year SQ had "777"; this year it has "111"
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndAcademicYearAndActiveOrderByStudentNumber(1L, "2025/26", true))
+                .thenReturn(List.of(new UnitEnrollment(unit, "777", "2025/26")));
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndAcademicYearAndActiveOrderByStudentNumber(1L, YEAR, true))
+                .thenReturn(List.of(active("111")));
+
+        // Each year gives its own students (used to form the groups of an assignment of that year)
+        assertEquals(List.of("777"), service.getStudents(1L, "2025/26"));
+        assertEquals(List.of("111"), service.getStudents(1L, YEAR));
     }
 
     @Test
     @DisplayName("getInactiveStudents returns the students removed from the unit, or 404 for a unit that does not exist")
     void getInactiveStudents() {
         // Student "333" was removed from unit 1, so the repository returns them only when asked for inactive ones
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndActiveOrderByStudentNumber(1L, false))
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndAcademicYearAndActiveOrderByStudentNumber(1L, YEAR, false))
                 .thenReturn(List.of(inactive("333")));
 
         // The administrator gets the removed student's number
@@ -95,29 +135,50 @@ class EnrollmentServiceTest {
     }
 
     @Test
-    @DisplayName("enrollStudent saves the trimmed number and does not notify while the unit is closed")
-    void enrollWithoutConfiguration() {
+    @DisplayName("enrollStudent saves the trimmed number in the current year and does not notify without assignments")
+    void enrollWithoutAssignments() {
         assertEquals("12345", service.enrollStudent(1L, " 12345 "));
 
-        verify(enrollmentRepository).save(argThat(e -> e.getStudentNumber().equals("12345")));
+        // Saved with the current academic year
+        verify(enrollmentRepository).save(argThat(e -> e.getStudentNumber().equals("12345")
+                && e.getAcademicYear().equals(YEAR)));
         verifyNoInteractions(notificationService);
     }
 
     @Test
-    @DisplayName("enrollStudent notifies the student when the unit already has a configuration")
-    void enrollWithOpenConfiguration() {
-        when(configurationRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
+    @DisplayName("enrollStudent notifies the student of each open, configured assignment of the unit this year")
+    void enrollWithOpenAssignments() {
+        // This year SQ has: "Projeto 1" by roles, "Projeto 2" in cold start, "Projeto 3" without configuration
+        // and "Projeto 4" whose groups are already formed
+        GroupAssignment roles = new GroupAssignment(unit, YEAR, "Projeto 1", null);
+        GroupAssignment coldStart = new GroupAssignment(unit, YEAR, "Projeto 2", null);
+        GroupAssignment notConfigured = new GroupAssignment(unit, YEAR, "Projeto 3", null);
+        GroupAssignment formed = new GroupAssignment(unit, YEAR, "Projeto 4", null);
+        formed.setStatus(AssignmentStatus.GROUPS_FORMED);
+        when(assignmentRepository.findByCurricularUnitIdUnitAndAcademicYearOrderByCreatedAtAscIdAssignmentAsc(1L, YEAR))
+                .thenReturn(List.of(roles, coldStart, notConfigured, formed));
+        when(configurationRepository.findByAssignmentIdAssignment(any())).thenReturn(Optional.empty());
+        // The assignments have no id outside the database, so the configurations are found in order
+        when(configurationRepository.findByAssignmentIdAssignment(null))
+                .thenReturn(Optional.of(new GroupConfiguration(roles, 2, List.of("A", "B"))))
+                .thenReturn(Optional.of(GroupConfiguration.coldStart(coldStart, 2)))
+                .thenReturn(Optional.empty());
 
         service.enrollStudent(1L, "12345");
 
-        verify(notificationService).notifyConfigurationOpened(unit, List.of("12345"));
+        // One notification for each configured open assignment, with the words of its mode
+        verify(notificationService).notifyConfigurationOpened(roles, List.of("12345"));
+        verify(notificationService).notifyColdStartOpened(coldStart, List.of("12345"));
+        // Nothing about the assignment without configuration, nor about the one whose groups are formed
+        verify(notificationService, never()).notifyConfigurationOpened(eq(notConfigured), any());
+        verify(notificationService, never()).notifyConfigurationOpened(eq(formed), any());
+        verify(notificationService, never()).notifyColdStartOpened(eq(formed), any());
     }
 
     @Test
-    @DisplayName("enrollStudent returns 409 when the student is already in the unit")
+    @DisplayName("enrollStudent returns 409 when the student is already in the unit this year")
     void enrollTwice() {
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
-                .thenReturn(Optional.of(new UnitEnrollment(unit, "12345")));
+        givenEnrollment("12345", active("12345"));
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
                 () -> service.enrollStudent(1L, "12345"));
@@ -127,11 +188,22 @@ class EnrollmentServiceTest {
     }
 
     @Test
+    @DisplayName("enrollStudent accepts a student who took the unit in another year")
+    void enrollAgainInAnotherYear() {
+        // "12345" was in SQ last year; there is no enrollment this year
+        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumberAndAcademicYear(1L, "12345", "2025/26"))
+                .thenReturn(Optional.of(new UnitEnrollment(unit, "12345", "2025/26")));
+
+        // Enrolled again, this time in the current year
+        assertEquals("12345", service.enrollStudent(1L, "12345"));
+        verify(enrollmentRepository).save(argThat(e -> e.getAcademicYear().equals(YEAR)));
+    }
+
+    @Test
     @DisplayName("enrollStudent returns 409 for a removed student, who must be reactivated instead")
     void enrollRemovedStudent() {
-        // Student "12345" was removed from the unit before: their enrollment still exists, inactive
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
-                .thenReturn(Optional.of(inactive("12345")));
+        // Student "12345" was removed from the unit this year: their enrollment still exists, inactive
+        givenEnrollment("12345", inactive("12345"));
 
         // Associating them again is refused, with a message that tells the administrator to reactivate them,
         // and no second enrollment is created
@@ -152,31 +224,31 @@ class EnrollmentServiceTest {
     }
 
     @Test
-    @DisplayName("removeStudent makes the enrollment and the place in the saved groups inactive, deleting nothing")
+    @DisplayName("removeStudent makes the enrollment and every place in this year's groups inactive, deleting nothing")
     void removeStudent() {
-        // Student "12345" is active in the unit and has a place in the saved groups
-        UnitEnrollment enrollment = new UnitEnrollment(unit, "12345");
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
-                .thenReturn(Optional.of(enrollment));
-        StudentGroup place = placeInGroup("12345", true);
+        // Student "12345" is active in the unit and is in the groups of two assignments of this year
+        UnitEnrollment enrollment = active("12345");
+        givenEnrollment("12345", enrollment);
+        StudentGroup projeto1 = placeInGroup("Projeto 1", "12345", true);
+        StudentGroup projeto2 = placeInGroup("Projeto 2", "12345", true);
+        givenPlaces("12345", projeto1, projeto2);
 
         service.removeStudent(1L, "12345");
 
-        // Both become inactive, and the enrollment is kept instead of deleted
+        // The enrollment and both places become inactive, and the enrollment is kept instead of deleted
         assertFalse(enrollment.isActive());
-        assertFalse(place.isActive());
+        assertFalse(projeto1.isActive());
+        assertFalse(projeto2.isActive());
         verify(enrollmentRepository, never()).delete(any());
     }
 
     @Test
     @DisplayName("removeStudent also works when the groups were not saved yet")
     void removeStudentWithoutGroups() {
-        // Student "12345" is active in the unit, but the groups were not saved, so they have no place in one
-        UnitEnrollment enrollment = new UnitEnrollment(unit, "12345");
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
-                .thenReturn(Optional.of(enrollment));
-        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
-                .thenReturn(Optional.empty());
+        // Student "12345" is active in the unit, but no groups were saved, so they have no place in one
+        UnitEnrollment enrollment = active("12345");
+        givenEnrollment("12345", enrollment);
+        givenPlaces("12345");
 
         service.removeStudent(1L, "12345");
 
@@ -188,8 +260,7 @@ class EnrollmentServiceTest {
     @DisplayName("removeStudent returns 404 for a student who was already removed")
     void removeTwice() {
         // Student "12345" was already removed: their enrollment is inactive
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
-                .thenReturn(Optional.of(inactive("12345")));
+        givenEnrollment("12345", inactive("12345"));
 
         // Removing them again is refused as if they were not in the unit
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
@@ -198,13 +269,13 @@ class EnrollmentServiceTest {
     }
 
     @Test
-    @DisplayName("reactivateStudent makes the enrollment and the place in the saved groups active again")
+    @DisplayName("reactivateStudent makes the enrollment and the places in this year's groups active again")
     void reactivateStudent() {
         // Student "12345" was removed after the groups were saved: enrollment and place are both inactive
         UnitEnrollment enrollment = inactive("12345");
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
-                .thenReturn(Optional.of(enrollment));
-        StudentGroup place = placeInGroup("12345", false);
+        givenEnrollment("12345", enrollment);
+        StudentGroup place = placeInGroup("Projeto 1", "12345", false);
+        givenPlaces("12345", place);
 
         // The number is accepted with spaces around it, like in the other operations, and returned trimmed
         assertEquals("12345", service.reactivateStudent(1L, " 12345 "));
@@ -217,10 +288,9 @@ class EnrollmentServiceTest {
     @Test
     @DisplayName("reactivateStudent returns 409 for an active student and 404 for one never associated with the unit")
     void reactivateErrors() {
-        // "111" is still active in the unit; "999" was never associated with it
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "111"))
-                .thenReturn(Optional.of(new UnitEnrollment(unit, "111")));
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "999")).thenReturn(Optional.empty());
+        // "111" is still active in the unit; "999" was never associated with it this year
+        givenEnrollment("111", active("111"));
+        givenEnrollment("999", null);
 
         // There is nothing to reactivate in either case
         assertEquals(HttpStatus.CONFLICT,
@@ -230,21 +300,25 @@ class EnrollmentServiceTest {
     }
 
     @Test
-    @DisplayName("isEnrolled and countStudents only count active enrollments")
+    @DisplayName("isEnrolled and countStudents only count active enrollments of the given year")
     void activeOnly() {
-        // The service must use the queries that ask for active enrollments only: inactive ones are not counted
-        when(enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(1L, "111")).thenReturn(true);
-        when(enrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(1L)).thenReturn(3L);
+        // The service must use the queries that ask for active enrollments of the year only
+        when(enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndAcademicYearAndActiveTrue(1L, "111", YEAR))
+                .thenReturn(true);
+        when(enrollmentRepository.countByCurricularUnitIdUnitAndAcademicYearAndActiveTrue(1L, YEAR)).thenReturn(3L);
 
+        // Without a year, isEnrolled uses the current one
         assertTrue(service.isEnrolled(1L, "111"));
-        assertEquals(3, service.countStudents(1L));
+        assertTrue(service.isEnrolled(1L, "111", YEAR));
+        // Another year has its own enrollments (none here)
+        assertFalse(service.isEnrolled(1L, "111", "2025/26"));
+        assertEquals(3, service.countStudents(1L, YEAR));
     }
 
     @Test
     @DisplayName("removeStudent returns 404 when the student is not in the unit")
     void removeUnknownStudent() {
-        when(enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(1L, "12345"))
-                .thenReturn(Optional.empty());
+        givenEnrollment("12345", null);
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
                 () -> service.removeStudent(1L, "12345"));
@@ -252,41 +326,16 @@ class EnrollmentServiceTest {
     }
 
     @Test
-    @DisplayName("getOpenUnits returns only the student's units with an open group configuration")
-    void openUnitsOnly() {
-        CurricularUnit closedUnit = new CurricularUnit(2L, "BD", "Bases de Dados");
-        CurricularUnit otherOpenUnit = new CurricularUnit(3L, "AL", "Algoritmos");
-        when(enrollmentRepository.findByStudentNumberAndActiveTrue("12345")).thenReturn(List.of(
-                new UnitEnrollment(unit, "12345"),
-                new UnitEnrollment(closedUnit, "12345"),
-                new UnitEnrollment(otherOpenUnit, "12345")));
-        when(configurationRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
-        when(configurationRepository.existsByCurricularUnitIdUnit(2L)).thenReturn(false);
-        when(configurationRepository.existsByCurricularUnitIdUnit(3L)).thenReturn(true);
+    @DisplayName("getUnitsOf returns the units the student is actively enrolled in, in the given year")
+    void unitsOfStudent() {
+        // "12345" takes SQ and BD this year
+        CurricularUnit bd = new CurricularUnit(2L, "BD", "Bases de Dados");
+        when(enrollmentRepository.findByStudentNumberAndAcademicYearAndActiveTrue("12345", YEAR))
+                .thenReturn(List.of(active("12345"), new UnitEnrollment(bd, "12345", YEAR)));
 
-        List<CurricularUnitResponse> openUnits = service.getOpenUnits("12345");
-
-        assertEquals(List.of("AL", "SQ"), openUnits.stream().map(CurricularUnitResponse::codeUnit).toList());
-    }
-
-    @Test
-    @DisplayName("getOpenUnits with ROLES leaves out the cold start units, which have no roles to rank")
-    void openUnitsWithRolesOnly() {
-        // The student is in SQ (configuration by roles) and AL (cold start configuration)
-        CurricularUnit coldStartUnit = new CurricularUnit(3L, "AL", "Algoritmos");
-        when(enrollmentRepository.findByStudentNumberAndActiveTrue("12345")).thenReturn(List.of(
-                new UnitEnrollment(unit, "12345"),
-                new UnitEnrollment(coldStartUnit, "12345")));
-        when(configurationRepository.existsByCurricularUnitIdUnitAndMode(1L, GroupFormationMode.ROLES)).thenReturn(true);
-        when(configurationRepository.existsByCurricularUnitIdUnitAndMode(3L, GroupFormationMode.ROLES)).thenReturn(false);
-        when(configurationRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
-        when(configurationRepository.existsByCurricularUnitIdUnit(3L)).thenReturn(true);
-
-        // Role preferences page: only SQ, the cold start unit would only show "no roles to rank"
-        assertEquals(List.of("SQ"), service.getOpenUnits("12345", GroupFormationMode.ROLES).stream()
-                .map(CurricularUnitResponse::codeUnit).toList());
-        // "My group" page (no mode): both, so the student still sees their cold start group
-        assertEquals(List.of("AL", "SQ"), service.getOpenUnits("12345").stream()
-                .map(CurricularUnitResponse::codeUnit).toList());
+        assertEquals(List.of(unit, bd), service.getUnitsOf("12345", YEAR));
+        // An invalid number is refused before reading anything
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ResponseStatusException.class, () -> service.getUnitsOf("12 34", YEAR)).getStatusCode());
     }
 }

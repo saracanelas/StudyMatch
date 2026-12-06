@@ -3,12 +3,19 @@ package com.studymatch.studymatch.security;
 import com.studymatch.studymatch.dto.AuthResult;
 import com.studymatch.studymatch.model.Admin;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.model.StudentCurricularUnit;
 import com.studymatch.studymatch.model.Teacher;
 import com.studymatch.studymatch.model.UserRole;
 import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
+import com.studymatch.studymatch.repository.UnitEnrollmentRepository;
+import com.studymatch.studymatch.model.UnitEnrollment;
+import com.studymatch.studymatch.service.AcademicYears;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.studymatch.studymatch.repository.TeacherRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
 import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
@@ -56,11 +63,35 @@ class SecurityIntegrationTest {
     @Autowired private CurricularUnitRepository unitRepository;
     @Autowired private StudentRepository studentRepository;
     @Autowired private StudentCurricularUnitRepository enrollmentRepository;
+    @Autowired private GroupAssignmentRepository assignmentRepository;
+    @Autowired private UnitEnrollmentRepository unitEnrollmentRepository;
+    @Autowired private ObjectMapper objectMapper;
 
 
     private static RequestPostProcessor as(AuthResult user) {
         return authentication(new UsernamePasswordAuthenticationToken(user, null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name()))));
+    }
+
+    /** A new unit, its teacher (as in the session) and an assignment "Projeto 1" of the unit in the current year. */
+    private record TaughtUnit(CurricularUnit unit, AuthResult teacher, GroupAssignment assignment) {
+        String unitBase() { return "/api/units/" + unit.getIdUnit(); }
+        String base() { return "/api/assignments/" + assignment.getIdAssignment(); }
+    }
+
+    /**
+     * Saves a unit with the given code, a teacher who teaches it and an empty assignment "Projeto 1" of the
+     * current year. Each test uses its own code, so it never touches the data of the others.
+     */
+    private TaughtUnit taughtUnit(String code) {
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, code, "UC " + code));
+        Teacher teacher = new Teacher(null, "Docente " + code, "docente." + code.toLowerCase() + "@studymatch.pt");
+        teacher.getCurricularUnits().add(unit);
+        teacher = teacherRepository.save(teacher);
+        GroupAssignment assignment = assignmentRepository.save(
+                new GroupAssignment(unit, AcademicYears.current(), "Projeto 1", teacher));
+        return new TaughtUnit(unit, new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), teacher.getNameTeacher(),
+                teacher.getEmailTeacher()), assignment);
     }
 
     //401: without permission
@@ -74,13 +105,15 @@ class SecurityIntegrationTest {
                 Arguments.of(HttpMethod.GET, "/api/teachers"),
                 Arguments.of(HttpMethod.GET, "/api/admin"),
                 Arguments.of(HttpMethod.GET, "/api/enrollments"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/group-configuration"),
-                Arguments.of(HttpMethod.DELETE, "/api/units/1/groups"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/role-distribution"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/cold-start-distribution"),
+                Arguments.of(HttpMethod.GET, "/api/units/1/assignments"),
+                Arguments.of(HttpMethod.PATCH, "/api/assignments/1"),
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/group-configuration"),
+                Arguments.of(HttpMethod.DELETE, "/api/assignments/1/groups"),
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/role-distribution"),
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/cold-start-distribution"),
                 Arguments.of(HttpMethod.GET, "/api/students/20240001/quiz"),
                 Arguments.of(HttpMethod.GET, "/api/students/20240001/notifications"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/role-preferences/20240001"),
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/role-preferences/20240001"),
                 Arguments.of(HttpMethod.GET, "/api/endpoint-que-nao-existe"));
     }
 
@@ -109,10 +142,13 @@ class SecurityIntegrationTest {
                 Arguments.of(HttpMethod.POST, "/api/units"),
                 Arguments.of(HttpMethod.GET, "/api/students"),
                 Arguments.of(HttpMethod.GET, "/api/teachers"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/groups"),
-                Arguments.of(HttpMethod.DELETE, "/api/units/1/groups"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/group-configuration"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/role-distribution"));
+                Arguments.of(HttpMethod.GET, "/api/units/1/assignments"),
+                Arguments.of(HttpMethod.POST, "/api/units/1/assignments"),
+                Arguments.of(HttpMethod.PATCH, "/api/assignments/1"),
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/groups"),
+                Arguments.of(HttpMethod.DELETE, "/api/assignments/1/groups"),
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/group-configuration"),
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/role-distribution"));
     }
 
     @ParameterizedTest(name = "estudante: {0} {1} devolve 403")
@@ -159,11 +195,11 @@ class SecurityIntegrationTest {
     static Stream<Arguments> otherStudentsData() {
         return Stream.of(
                 Arguments.of(HttpMethod.GET, "/api/students/20240002/quiz"),
-                Arguments.of(HttpMethod.GET, "/api/students/20240002/units"),
+                Arguments.of(HttpMethod.GET, "/api/students/20240002/assignments"),
                 Arguments.of(HttpMethod.GET, "/api/students/20240002/notifications"),
                 Arguments.of(HttpMethod.PATCH, "/api/students/20240002/notifications/1/read"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/role-preferences/20240002"),
-                Arguments.of(HttpMethod.GET, "/api/units/1/groups/students/20240002"));
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/role-preferences/20240002"),
+                Arguments.of(HttpMethod.GET, "/api/assignments/1/groups/students/20240002"));
     }
 
     @Test
@@ -176,35 +212,34 @@ class SecurityIntegrationTest {
     //teacher only in the uc´s they teach
 
     @Test
-    @DisplayName("Um docente recebe 403 na configuração e nos grupos de uma UC que não leciona")
+    @DisplayName("Um docente recebe 403 na configuração e nos grupos de um trabalho de uma UC que não leciona")
     void teacherCannotAccessUnitNotTaught() throws Exception {
-        // TEACHER (id 9999) teaches no unit, so every request on unit 1 is refused by @PreAuthorize
-        mockMvc.perform(get("/api/units/1/group-configuration").with(as(TEACHER))).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/units/1/group-configuration/preference-count").with(as(TEACHER)))
+        // A real assignment of a unit with its own teacher; TEACHER (id 9999) teaches no unit
+        String base = taughtUnit("NAO115").base();
+
+        // Every request on the assignment is refused by @PreAuthorize
+        mockMvc.perform(get(base + "/group-configuration").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(get(base + "/group-configuration/preference-count").with(as(TEACHER)))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/units/1/groups").with(as(TEACHER))).andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/units/1/groups").with(as(TEACHER))).andExpect(status().isForbidden());
-        // Deleting is now allowed to teachers (issue #104), but only in the units they teach
-        mockMvc.perform(delete("/api/units/1/group-configuration").with(as(TEACHER))).andExpect(status().isForbidden());
-        mockMvc.perform(delete("/api/units/1/groups").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(get(base + "/groups").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(post(base + "/groups").with(as(TEACHER))).andExpect(status().isForbidden());
+        // Deleting is allowed to teachers (issue #104), but only in the units they teach
+        mockMvc.perform(delete(base + "/group-configuration").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(delete(base + "/groups").with(as(TEACHER))).andExpect(status().isForbidden());
     }
 
     @Test
     @DisplayName("O docente da UC passa a verificação ao eliminar a configuração e os grupos e ao contar as preferências")
     void unitTeacherCanDeleteConfigurationAndGroups() throws Exception {
-        // A new empty unit taught by this teacher, so the DELETEs never remove data of other tests
-        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "DEL104", "Eliminação pelo docente"));
-        Teacher teacher = new Teacher(null, "Docente Elimina", "docente.elimina104@studymatch.pt");
-        teacher.getCurricularUnits().add(unit);
-        teacher = teacherRepository.save(teacher);
-        AuthResult unitTeacher = new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), "Docente Elimina", teacher.getEmailTeacher());
-        String base = "/api/units/" + unit.getIdUnit();
+        // A new empty assignment of a unit taught by this teacher, so the DELETEs never remove data of other tests
+        TaughtUnit taught = taughtUnit("DEL104");
+        String base = taught.base();
 
-        // The unit has no configuration and no groups, so the service answers 404: what matters here is that
-        // the teacher of the unit passes the security checks (neither 401 nor 403)
+        // The assignment has no configuration and no groups, so the service answers 404: what matters here is
+        // that the teacher of the unit passes the security checks (neither 401 nor 403)
         for (var request : List.of(delete(base + "/group-configuration"), delete(base + "/groups"),
                 get(base + "/group-configuration/preference-count"))) {
-            mockMvc.perform(request.with(as(unitTeacher)))
+            mockMvc.perform(request.with(as(taught.teacher())))
                     .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
         }
     }
@@ -213,30 +248,26 @@ class SecurityIntegrationTest {
     @DisplayName("Um estudante recebe 403 ao contar as preferências da configuração")
     void studentCannotCountPreferences() throws Exception {
         // Students never manage the configuration: refused by the SecurityConfig rule
-        mockMvc.perform(get("/api/units/1/group-configuration/preference-count").with(as(STUDENT)))
+        mockMvc.perform(get("/api/assignments/1/group-configuration/preference-count").with(as(STUDENT)))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     @DisplayName("Pré-visualização cold start: o docente de outra UC e o estudante recebem 403; o admin e o docente da UC passam")
     void coldStartDistributionAccess() throws Exception {
-        // A unit taught by a real teacher. TEACHER (id 9999) does not teach it, STUDENT is a student
-        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "CS1", "Cold start"));
-        Teacher teacher = new Teacher(null, "Docente Cold", "docente.cold@studymatch.pt");
-        teacher.getCurricularUnits().add(unit);
-        teacher = teacherRepository.save(teacher);
-        AuthResult unitTeacher = new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), "Docente Cold", teacher.getEmailTeacher());
-        String url = "/api/units/" + unit.getIdUnit() + "/cold-start-distribution";
+        // An assignment of a unit taught by a real teacher. TEACHER (id 9999) does not teach it, STUDENT is a student
+        TaughtUnit taught = taughtUnit("CS1");
+        String url = taught.base() + "/cold-start-distribution";
 
         // Teacher of another unit: refused by @PreAuthorize (the response shows the quiz profiles)
         mockMvc.perform(get(url).with(as(TEACHER))).andExpect(status().isForbidden());
         // Student: refused by the SecurityConfig rule (profiles must never reach students)
         mockMvc.perform(get(url).with(as(STUDENT))).andExpect(status().isForbidden());
-        // Admin and the teacher of the unit pass the security checks. The unit has no configuration, so the
+        // Admin and the teacher of the unit pass the security checks. The assignment has no configuration, so the
         // service answers 404: what matters here is that it is neither 401 nor 403
         mockMvc.perform(get(url).with(as(ADMIN)))
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
-        mockMvc.perform(get(url).with(as(unitTeacher)))
+        mockMvc.perform(get(url).with(as(taught.teacher())))
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
     }
 
@@ -249,12 +280,9 @@ class SecurityIntegrationTest {
     @Test
     @DisplayName("O admin recebe 403 ao criar a configuração de grupos ou ao formar os grupos, mesmo numa UC com docente")
     void adminCannotCreateConfigurationOrFormGroups() throws Exception {
-        // A real unit with a teacher, so the 403 is not caused by a missing unit: the admin is simply not allowed
-        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "ADM94", "Sem criação pelo admin"));
-        Teacher teacher = new Teacher(null, "Docente Adm", "docente.adm94@studymatch.pt");
-        teacher.getCurricularUnits().add(unit);
-        teacherRepository.save(teacher);
-        String base = "/api/units/" + unit.getIdUnit();
+        // A real assignment of a unit with a teacher, so the 403 is not caused by a missing one: the admin is simply
+        // not allowed
+        String base = taughtUnit("ADM94").base();
 
         // POST group-configuration with a valid body: refused for the admin (the work belongs to the teacher)
         mockMvc.perform(post(base + "/group-configuration").with(as(ADMIN))
@@ -266,15 +294,14 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("O admin continua a consultar e a eliminar a configuração e os grupos de qualquer UC")
+    @DisplayName("O admin continua a consultar e a eliminar a configuração e os grupos de qualquer trabalho")
     void adminCanStillReadAndDeleteConfigurationAndGroups() throws Exception {
-        // A new unit of its own, empty, so the DELETEs never remove data of other tests. The admin teaches nothing,
-        // so GET and DELETE pass only thanks to the ADMIN role
-        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "VER94", "Consulta pelo admin"));
-        String base = "/api/units/" + unit.getIdUnit();
+        // A new assignment of its own, empty, so the DELETEs never remove data of other tests. The admin teaches
+        // nothing, so GET and DELETE pass only thanks to the ADMIN role
+        String base = taughtUnit("VER94").base();
 
-        // The unit has no configuration and no groups, so the service answers 200 (empty list of groups) or 404:
-        // what matters is that none of the four is 401 or 403
+        // The assignment has no configuration and no groups, so the service answers 200 (empty list of groups) or
+        // 404: what matters is that none of the four is 401 or 403
         for (var request : List.of(get(base + "/group-configuration"), delete(base + "/group-configuration"),
                 get(base + "/groups"), delete(base + "/groups"))) {
             mockMvc.perform(request.with(as(ADMIN)))
@@ -285,34 +312,207 @@ class SecurityIntegrationTest {
     @Test
     @DisplayName("O docente da UC continua a poder criar a configuração e formar os grupos")
     void unitTeacherCanStillCreateConfigurationAndFormGroups() throws Exception {
-        // A unit taught by this teacher, without students and without configuration
-        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "DOC94", "Criação pelo docente"));
-        Teacher teacher = new Teacher(null, "Docente Cria", "docente.cria94@studymatch.pt");
-        teacher.getCurricularUnits().add(unit);
-        teacher = teacherRepository.save(teacher);
-        AuthResult unitTeacher = new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), "Docente Cria", teacher.getEmailTeacher());
-        String base = "/api/units/" + unit.getIdUnit();
+        // An assignment of a unit taught by this teacher, without students and without configuration
+        TaughtUnit taught = taughtUnit("DOC94");
+        String base = taught.base();
 
         // Both POSTs pass the security checks. The unit has no students and no configuration, so the service
         // answers 400 / 404 and nothing is saved: what matters here is that it is neither 401 nor 403
-        mockMvc.perform(post(base + "/group-configuration").with(as(unitTeacher))
+        mockMvc.perform(post(base + "/group-configuration").with(as(taught.teacher()))
                         .contentType(MediaType.APPLICATION_JSON).content(CONFIGURATION_JSON))
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
-        mockMvc.perform(post(base + "/groups").with(as(unitTeacher)))
+        mockMvc.perform(post(base + "/groups").with(as(taught.teacher())))
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
     }
 
     @Test
-    @DisplayName("Um docente passa a verificação nas UCs que leciona")
+    @DisplayName("Um docente passa a verificação nos trabalhos das UCs que leciona")
     void teacherCanReachTaughtUnit() throws Exception {
-        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "SEG1", "Segurança"));
-        Teacher teacher = new Teacher(null, "Docente Seg", "docente.seg@studymatch.pt");
-        teacher.getCurricularUnits().add(unit);
-        teacher = teacherRepository.save(teacher);
-        AuthResult realTeacher = new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), "Docente Seg", teacher.getEmailTeacher());
+        // The teacher of SEG1 asks for the configuration of its assignment
+        TaughtUnit taught = taughtUnit("SEG1");
 
-        mockMvc.perform(get("/api/units/" + unit.getIdUnit() + "/group-configuration").with(as(realTeacher)))
+        // There is no configuration yet (404), but the security checks let the request through
+        mockMvc.perform(get(taught.base() + "/group-configuration").with(as(taught.teacher())))
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+    }
+
+    // Group assignments per unit and academic year (issue #115)
+
+    /** Saves a student with a grade average and enrolls them in the unit in the given academic year. */
+    private AuthResult enrolledStudent(CurricularUnit unit, String number, double average, String year) {
+        Student student = new Student(null, number, "Aluno " + number, number + "@studymatch.pt", 2024);
+        student.setGradeAverage(average);
+        student = studentRepository.save(student);
+        unitEnrollmentRepository.save(new UnitEnrollment(unit, number, year));
+        return new AuthResult(UserRole.STUDENT, student.getIdStudent(), student.getNameStudent(),
+                student.getEmailStudent(), number);
+    }
+
+    /** Reads the JSON body of a response. */
+    private JsonNode json(MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    /** Creates an assignment through the API, as the teacher, and returns its id. */
+    private long createAssignment(TaughtUnit taught, String name) throws Exception {
+        MvcResult created = mockMvc.perform(post(taught.unitBase() + "/assignments").with(as(taught.teacher()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"" + name + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return json(created).get("idAssignment").asLong();
+    }
+
+    @Test
+    @DisplayName("Um docente de outra UC recebe 403 ao listar, criar, consultar ou alterar trabalhos")
+    void teacherOfAnotherUnitCannotManageAssignments() throws Exception {
+        // AS115 has its own teacher; TEACHER (id 9999) teaches no unit
+        TaughtUnit taught = taughtUnit("AS115");
+
+        // Listing and creating in the unit, reading and renaming/archiving the assignment: all refused
+        mockMvc.perform(get(taught.unitBase() + "/assignments").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(post(taught.unitBase() + "/assignments").with(as(TEACHER))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Intruso\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(taught.base()).with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(patch(taught.base()).with(as(TEACHER))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"ARCHIVED\"}"))
+                .andExpect(status().isForbidden());
+        // The admin consults but never creates: the assignments belong to the teacher
+        mockMvc.perform(get(taught.unitBase() + "/assignments").with(as(ADMIN))).andExpect(status().isOk());
+        mockMvc.perform(post(taught.unitBase() + "/assignments").with(as(ADMIN))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Do admin\"}"))
+                .andExpect(status().isForbidden());
+        // Nothing was created or archived: the unit still has only "Projeto 1", open
+        assertThat(assignmentRepository.findByCurricularUnitIdUnitOrderByAcademicYearDescCreatedAtAscIdAssignmentAsc(
+                taught.unit().getIdUnit())).extracting(GroupAssignment::getName).containsExactly("Projeto 1");
+    }
+
+    @Test
+    @DisplayName("\"Projeto 1\" (grupos de 4) e \"Projeto 2\" (grupos de 2) na mesma UC e ano dão grupos diferentes ao estudante")
+    void twoProjectsInTheSameYear() throws Exception {
+        // PR115 has 4 students this year; its "Projeto 1" comes from taughtUnit, "Projeto 2" is created by the teacher
+        TaughtUnit taught = taughtUnit("PR115");
+        String year = AcademicYears.current();
+        AuthResult ana = enrolledStudent(taught.unit(), "1150001", 16, year);
+        for (String number : List.of("1150002", "1150003", "1150004")) {
+            enrolledStudent(taught.unit(), number, 12, year);
+        }
+        long projeto1 = taught.assignment().getIdAssignment();
+        long projeto2 = createAssignment(taught, "Projeto 2");
+
+        // Groups of 4 in "Projeto 1" and of 2 in "Projeto 2", both by roles
+        mockMvc.perform(post("/api/assignments/" + projeto1 + "/group-configuration").with(as(taught.teacher()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"numberOfStudents\": 4, \"roles\": [\"A\", \"B\", \"C\", \"D\"]}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/assignments/" + projeto2 + "/group-configuration").with(as(taught.teacher()))
+                        .contentType(MediaType.APPLICATION_JSON).content(CONFIGURATION_JSON))
+                .andExpect(status().isCreated());
+
+        // Ana sees both assignments, to rank her roles in each
+        JsonNode assignments = json(mockMvc.perform(get("/api/students/1150001/assignments").with(as(ana)))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(assignments.findValuesAsText("name")).containsExactly("Projeto 1", "Projeto 2");
+
+        // The teacher forms the groups of both
+        mockMvc.perform(post("/api/assignments/" + projeto1 + "/groups").with(as(taught.teacher())))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/assignments/" + projeto2 + "/groups").with(as(taught.teacher())))
+                .andExpect(status().isCreated());
+
+        // Ana has a different group in each project: the four students in "Projeto 1", two in "Projeto 2"
+        JsonNode group1 = json(mockMvc.perform(get("/api/assignments/" + projeto1 + "/groups/students/1150001")
+                .with(as(ana))).andExpect(status().isOk()).andReturn());
+        JsonNode group2 = json(mockMvc.perform(get("/api/assignments/" + projeto2 + "/groups/students/1150001")
+                .with(as(ana))).andExpect(status().isOk()).andReturn());
+        assertThat(group1.get("members")).hasSize(4);
+        assertThat(group2.get("members")).hasSize(2);
+        // Both assignments now have their groups formed, each with its own number of groups
+        JsonNode list = json(mockMvc.perform(get(taught.unitBase() + "/assignments").with(as(taught.teacher())))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(list.findValuesAsText("status")).containsExactly("GROUPS_FORMED", "GROUPS_FORMED");
+        assertThat(list.findValues("numberOfGroups")).extracting(JsonNode::asLong).containsExactly(1L, 2L);
+    }
+
+    @Test
+    @DisplayName("Um trabalho arquivado sai da lista do ano, aparece em \"Arquivados\" e só pode ser consultado")
+    void archivedAssignmentIsReadOnly() throws Exception {
+        // ARC115 has "Projeto 1" this year
+        TaughtUnit taught = taughtUnit("ARC115");
+
+        // The teacher archives it
+        mockMvc.perform(patch(taught.base()).with(as(taught.teacher()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"ARCHIVED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ARCHIVED"));
+
+        // It leaves the list of the year and appears only when the archived ones are asked for
+        mockMvc.perform(get(taught.unitBase() + "/assignments").with(as(taught.teacher())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get(taught.unitBase() + "/assignments?includeArchived=true").with(as(taught.teacher())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Projeto 1"))
+                .andExpect(jsonPath("$[0].status").value("ARCHIVED"));
+        // Read only: no configuration, no rename (409); reading the groups still works
+        mockMvc.perform(post(taught.base() + "/group-configuration").with(as(taught.teacher()))
+                        .contentType(MediaType.APPLICATION_JSON).content(CONFIGURATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("está arquivado")));
+        mockMvc.perform(patch(taught.base()).with(as(taught.teacher()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Outro nome\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get(taught.base() + "/groups").with(as(taught.teacher()))).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("No ano seguinte cria-se um novo trabalho e o do ano anterior aparece em \"Arquivados\"")
+    void lastYearAssignmentIsArchived() throws Exception {
+        // YR115 had "Projeto 1" last year, never archived by hand
+        TaughtUnit taught = taughtUnit("YR115");
+        String lastYear = AcademicYears.previous(AcademicYears.current());
+        GroupAssignment old = assignmentRepository.save(
+                new GroupAssignment(taught.unit(), lastYear, "Projeto Antigo", null));
+
+        // This year's list shows only this year's "Projeto 1"; the old one is in the archived ones, as ARCHIVED
+        mockMvc.perform(get(taught.unitBase() + "/assignments").with(as(taught.teacher())))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].academicYear").value(AcademicYears.current()));
+        mockMvc.perform(get("/api/assignments/" + old.getIdAssignment()).with(as(taught.teacher())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ARCHIVED"))
+                .andExpect(jsonPath("$.academicYear").value(lastYear));
+        // Last year's assignment can no longer be configured
+        mockMvc.perform(post("/api/assignments/" + old.getIdAssignment() + "/group-configuration")
+                        .with(as(taught.teacher())).contentType(MediaType.APPLICATION_JSON).content(CONFIGURATION_JSON))
+                .andExpect(status().isConflict());
+        // A new assignment with the old name is created in the current year
+        long renewed = createAssignment(taught, "Projeto Antigo");
+        mockMvc.perform(get("/api/assignments/" + renewed).with(as(taught.teacher())))
+                .andExpect(jsonPath("$.academicYear").value(AcademicYears.current()))
+                .andExpect(jsonPath("$.status").value("OPEN"));
+    }
+
+    @Test
+    @DisplayName("Um estudante só vê os trabalhos das UCs em que está inscrito nesse ano")
+    void studentSeesOnlyTheirYear() throws Exception {
+        // ST115 has "Projeto 1" this year, configured; Rui took the unit last year only, Sara takes it this year
+        TaughtUnit taught = taughtUnit("ST115");
+        AuthResult rui = enrolledStudent(taught.unit(), "1150011", 14, AcademicYears.previous(AcademicYears.current()));
+        AuthResult sara = enrolledStudent(taught.unit(), "1150012", 14, AcademicYears.current());
+        enrolledStudent(taught.unit(), "1150013", 14, AcademicYears.current());
+        mockMvc.perform(post(taught.base() + "/group-configuration").with(as(taught.teacher()))
+                        .contentType(MediaType.APPLICATION_JSON).content(CONFIGURATION_JSON))
+                .andExpect(status().isCreated());
+
+        // Rui does not see this year's assignment, and cannot open it nor its roles
+        mockMvc.perform(get("/api/students/1150011/assignments").with(as(rui)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get(taught.base()).with(as(rui))).andExpect(status().isForbidden());
+        mockMvc.perform(get(taught.base() + "/roles").with(as(rui))).andExpect(status().isForbidden());
+        // Sara sees it and can open it
+        mockMvc.perform(get("/api/students/1150012/assignments").with(as(sara)))
+                .andExpect(jsonPath("$[0].name").value("Projeto 1"));
+        mockMvc.perform(get(taught.base()).with(as(sara))).andExpect(status().isOk());
     }
 
     //Creating administrators (issue #107)
