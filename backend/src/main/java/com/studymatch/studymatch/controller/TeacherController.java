@@ -101,6 +101,32 @@ public class TeacherController {
         }
     }
     /**
+     * PATCH /api/teachers/{id}/deactivate - administrator: deactivates a teacher, who can no longer log in or use
+     * the system (their data and units are kept). Returns the updated teacher, or 404.
+     */
+    @PatchMapping("/{id}/deactivate")
+    public ResponseEntity<?> deactivateTeacher(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(teacherService.setActive(id, false));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
+     * PATCH /api/teachers/{id}/activate - administrator: activates a teacher again, who can log in again.
+     * Returns the updated teacher, or 404.
+     */
+    @PatchMapping("/{id}/activate")
+    public ResponseEntity<?> activateTeacher(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(teacherService.setActive(id, true));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
      * Turns an error thrown by the service into a response with its status code and { "error": message }.
      */
     private ResponseEntity<Map<String, String>> errorResponse(ResponseStatusException e) {

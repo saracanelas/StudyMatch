@@ -124,6 +124,29 @@ public class TeacherService {
     }
 
     /**
+     * Administrator: activates (true) or deactivates (false) a teacher. A deactivated teacher keeps their data and
+     * units, but can no longer log in, and a session they already had stops working on the next request.
+     * Repeating the same action changes nothing (it is not an error).
+     *
+     * @throws ResponseStatusException 404 if the teacher does not exist
+     */
+    @Transactional
+    public TeacherResponse setActive(Long id, boolean active) {
+        Teacher teacher = findTeacherOrThrow(id);
+        teacher.setActive(active);
+        return TeacherResponse.from(teacher); // saved automatically when the transaction ends
+    }
+
+    /**
+     * Returns true if the teacher with the given id exists and was deactivated. Used on every request of a teacher's
+     * session, so a teacher deactivated while logged in is stopped straight away.
+     */
+    @Transactional(readOnly = true)
+    public boolean isDeactivated(Long id) {
+        return teacherRepository.findById(id).map(teacher -> !teacher.isActive()).orElse(false);
+    }
+
+    /**
      * Fails with 400 if the list of unit ids contains a null id.
      */
     private void checkNoNullIds(List<Long> unitIds) {
