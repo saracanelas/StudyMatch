@@ -8,6 +8,7 @@ import com.studymatch.studymatch.model.UserRole;
 import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
+import com.studymatch.studymatch.service.AuthService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -401,5 +402,80 @@ class SecurityIntegrationTest {
 
         assertThat(existingSession.getId()).isNotEqualTo(idBeforeLogin);
         mockMvc.perform(get("/api/admin").session(existingSession)).andExpect(status().isOk());
+    }
+
+    // Inactive teachers (deactivated by the administrator)
+
+    /** Saves a teacher with the given e-mail and the password "Passwordteste123". */
+    private Teacher savedTeacher(String email) {
+        Teacher teacher = new Teacher(null, "Docente Ativacao", email);
+        teacher.setPasswordTeacher(new BCryptPasswordEncoder().encode("Passwordteste123"));
+        return teacherRepository.save(teacher);
+    }
+
+    /** Logs in with the password "Passwordteste123" and returns the request result. */
+    private MvcResult loginAs(String email) throws Exception {
+        return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"Passwordteste123\"}"))
+                .andReturn();
+    }
+
+    @Test
+    @DisplayName("Só o administrador pode ativar e desativar docentes")
+    void onlyAdminActivatesAndDeactivatesTeachers() throws Exception {
+        Teacher teacher = savedTeacher("doc.permissoes@studymatch.pt");
+        String deactivate = "/api/teachers/" + teacher.getIdTeacher() + "/deactivate";
+        String activate = "/api/teachers/" + teacher.getIdTeacher() + "/activate";
+
+        // Without a session: 401; teacher (even the same one) or student: 403
+        mockMvc.perform(patch(deactivate)).andExpect(status().isUnauthorized());
+        mockMvc.perform(patch(deactivate).with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(patch(activate).with(as(STUDENT))).andExpect(status().isForbidden());
+
+        // The administrator can do both
+        mockMvc.perform(patch(deactivate).with(as(ADMIN)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(patch(activate).with(as(ADMIN)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+    }
+
+    @Test
+    @DisplayName("Um docente desativado não consegue iniciar sessão e volta a conseguir depois de ativado")
+    void inactiveTeacherCannotLogIn() throws Exception {
+        Teacher teacher = savedTeacher("doc.login@studymatch.pt");
+        mockMvc.perform(patch("/api/teachers/" + teacher.getIdTeacher() + "/deactivate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+
+        // Right password, but inactive: 403 with the reason and no session is created
+        MvcResult refused = loginAs("doc.login@studymatch.pt");
+        assertThat(refused.getResponse().getStatus()).isEqualTo(403);
+        assertThat(refused.getResponse().getContentAsString()).contains("desativada");
+        assertThat(refused.getRequest().getSession(false)).isNull();
+
+        // Activated again: the login works as before
+        mockMvc.perform(patch("/api/teachers/" + teacher.getIdTeacher() + "/activate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+        assertThat(loginAs("doc.login@studymatch.pt").getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Um docente desativado com sessão aberta perde o acesso no pedido seguinte")
+    void deactivatedTeacherLosesOpenSession() throws Exception {
+        Teacher teacher = savedTeacher("doc.sessao@studymatch.pt");
+        String ownData = "/api/teachers/" + teacher.getIdTeacher();
+
+        // The teacher logs in and can read their own data
+        MockHttpSession session = (MockHttpSession) loginAs("doc.sessao@studymatch.pt").getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        mockMvc.perform(get(ownData).session(session)).andExpect(status().isOk());
+
+        // Meanwhile the administrator deactivates them
+        mockMvc.perform(patch(ownData + "/deactivate").with(as(ADMIN))).andExpect(status().isOk());
+
+        // Next request with the same session: 401 with the reason, and the session is closed
+        mockMvc.perform(get(ownData).session(session))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value(AuthService.INACTIVE_TEACHER_MESSAGE));
+        assertThat(session.isInvalid()).isTrue();
     }
 }

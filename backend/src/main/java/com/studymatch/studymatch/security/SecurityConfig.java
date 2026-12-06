@@ -1,5 +1,6 @@
 package com.studymatch.studymatch.security;
 
+import com.studymatch.studymatch.service.TeacherService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,6 +13,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
 import java.io.IOException;
@@ -26,7 +28,7 @@ public class SecurityConfig {
     private static final String STUDENT = "STUDENT";
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, TeacherService teacherService) throws Exception {
         http
             // Cookie-based sessions with SameSite=Lax (see application.properties): no CSRF token
             .csrf(AbstractHttpConfigurer::disable)
@@ -82,7 +84,9 @@ public class SecurityConfig {
                                  "/api/students/*/enrollments", "/api/students/*/profile").hasRole(ADMIN)
 
                 // All other requests are blocked until an explicit rule is added
-                .anyRequest().denyAll());
+                .anyRequest().denyAll())
+            // A teacher deactivated while logged in loses access on their next request
+            .addFilterBefore(new InactiveTeacherFilter(teacherService), AuthorizationFilter.class);
         return http.build();
     }
 
@@ -95,7 +99,7 @@ public class SecurityConfig {
         return new InMemoryUserDetailsManager();
     }
 
-    private static void writeError(HttpServletResponse response, HttpStatus status, String message) throws IOException {
+    static void writeError(HttpServletResponse response, HttpStatus status, String message) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
