@@ -39,11 +39,11 @@ export default function MyUnitsPage({ studentNumber }) {
         <div className="mx-auto max-w-[880px]">
             <PageHeader
                 title="Minhas UCs"
-                description="As unidades curriculares em que está inscrito e as respetivas notas."
+                description="As unidades curriculares em que estás inscrito e as tuas notas."
             />
             <ErrorBanner message={error} />
 
-            {!data && !error && <p className="py-12 text-center text-sm text-muted">A carregar as suas UCs…</p>}
+            {!data && !error && <p className="py-12 text-center text-sm text-muted">A carregar as tuas UCs…</p>}
 
             {data && (
                 <Card className="mt-6 space-y-5">
@@ -53,10 +53,10 @@ export default function MyUnitsPage({ studentNumber }) {
                         <Metric label="Média (ponderada por ECTS)" value={formatGrade(data.gradeAverage)} />
                     </div>
 
-                    <SectionTitle title="UCs e notas" aside="Só de leitura" />
+                    <SectionTitle title="UCs e notas" aside="Só leitura" />
 
                     {units.length === 0 ? (
-                        <Notice icon={InfoIcon}>Ainda não está inscrito em nenhuma UC.</Notice>
+                        <Notice icon={InfoIcon}>Ainda não estás inscrito em nenhuma UC.</Notice>
                     ) : (
                         <ul className="overflow-hidden rounded-lg border border-line">
                             {units.map((unit) => {
