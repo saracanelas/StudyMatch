@@ -1,13 +1,25 @@
 import { QUIZ_ROLES } from "../data/quizQuestions";
 import { formatGrade } from "./format";
 
-// Protects a cell: if it contains ; " or a line break, wraps it in quotation marks.
+/** 
+ * Protects a cell: if it contains ; " or a line break, wraps it in quotation marks. 
+ */
 function escapeCell(value) {
     const text = String(value ?? "");
     return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-// Converts the groups into CSV text (one line per student)
+/** 
+ * A grade or average for a cell: formatted like on screen ("15,5"), or empty when there is none.
+ */
+function gradeCell(value) {
+    return value === null || value === undefined ? "" : formatGrade(value);
+}
+
+/**
+ * Turns the saved groups into CSV text, one row per student. With roles the columns are the group, the student,
+ * the role and the averages; in cold start mode the last column is the quiz profile and there are no averages.
+ */
 export function groupsToCsv(groups, isColdStart) {
     const header = isColdStart
         ? ["Grupo", "Número", "Aluno", "Perfil do quiz"]
@@ -27,8 +39,8 @@ export function groupsToCsv(groups, isColdStart) {
                       member.studentNumber,
                       member.nameStudent,
                       member.role ?? "sem role",
-                      formatGrade(member.gradeAverage),
-                      formatGrade(group.gradeAverage),
+                      gradeCell(member.gradeAverage),
+                      gradeCell(group.gradeAverage),
                   ]
         )
     );
@@ -36,9 +48,10 @@ export function groupsToCsv(groups, isColdStart) {
     return [header, ...rows].map((row) => row.map(escapeCell).join(";")).join("\r\n");
 }
 
-// Makes the browser download the text as a .csv file.
+/**
+ * Makes the browser download the text as a .csv file.
+ */
 export function downloadCsv(filename, content) {
-    // "\uFEFF" (BOM) faz o Excel mostrar bem os acentos; ";" é o separador que o Excel em PT espera.
     const blob = new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
