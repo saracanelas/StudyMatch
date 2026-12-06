@@ -7,10 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Group setup of a curricular unit: how the groups are formed, how many students each group has and the role of
+ * Group setup of a group assignment (issue #115): how the groups are formed, how many students each group has and the role of
  * each member. In {@link GroupFormationMode#ROLES} mode the list of roles has one entry per member, so its size
  * always equals the number of students; in {@link GroupFormationMode#COLD_START} mode it is empty.
  * It is final once created: there are no setters, it can only be deleted (by the administrator or the teacher of the unit).
+ * The preferences of the students ({@link RolePreference}) belong to it.
  */
 @Entity
 @Table(name = "group_configurations")
@@ -20,11 +21,11 @@ public class GroupConfiguration {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long idConfiguration;
 
-    // One configuration per curricular unit
+    // One configuration per assignment
     @JsonIgnore
     @OneToOne(optional = false)
-    @JoinColumn(name = "id_unit", nullable = false, unique = true)
-    private CurricularUnit curricularUnit;
+    @JoinColumn(name = "id_assignment", nullable = false, unique = true)
+    private GroupAssignment assignment;
 
     // Configurations created before group formation had no mode: the default keeps them in ROLES mode
     @Enumerated(EnumType.STRING)
@@ -48,10 +49,11 @@ public class GroupConfiguration {
     public GroupConfiguration() {}
 
     /**
-     * Creates a configuration in ROLES mode for the given unit with the number of students and the role of each member.
+     * Creates a configuration in ROLES mode for the given assignment with the number of students and the role of
+     * each member.
      */
-    public GroupConfiguration(CurricularUnit curricularUnit, int numberOfStudents, List<String> roles) {
-        this.curricularUnit = curricularUnit;
+    public GroupConfiguration(GroupAssignment assignment, int numberOfStudents, List<String> roles) {
+        this.assignment = assignment;
         this.numberOfStudents = numberOfStudents;
         this.roles = new ArrayList<>(roles);
     }
@@ -59,8 +61,8 @@ public class GroupConfiguration {
     /**
      * Creates a configuration in COLD_START mode: only the number of students per group, without roles.
      */
-    public static GroupConfiguration coldStart(CurricularUnit curricularUnit, int numberOfStudents) {
-        GroupConfiguration configuration = new GroupConfiguration(curricularUnit, numberOfStudents, List.of());
+    public static GroupConfiguration coldStart(GroupAssignment assignment, int numberOfStudents) {
+        GroupConfiguration configuration = new GroupConfiguration(assignment, numberOfStudents, List.of());
         configuration.mode = GroupFormationMode.COLD_START;
         return configuration;
     }
@@ -75,12 +77,21 @@ public class GroupConfiguration {
     @JsonIgnore
     public boolean isColdStart() { return mode == GroupFormationMode.COLD_START; }
 
-    public CurricularUnit getCurricularUnit() { return curricularUnit; }
+    public GroupAssignment getAssignment() { return assignment; }
+
+    /** The unit of the assignment. */
+    @JsonIgnore
+    public CurricularUnit getCurricularUnit() { return assignment == null ? null : assignment.getCurricularUnit(); }
 
     /**
-     * Returns the id of the curricular unit, so the JSON shows which unit this belongs to.
+     * Returns the id of the assignment, so the JSON shows which assignment this belongs to.
      */
-    public Long getIdUnit() { return curricularUnit == null ? null : curricularUnit.getIdUnit(); }
+    public Long getIdAssignment() { return assignment == null ? null : assignment.getIdAssignment(); }
+
+    /**
+     * Returns the id of the curricular unit of the assignment.
+     */
+    public Long getIdUnit() { return getCurricularUnit() == null ? null : getCurricularUnit().getIdUnit(); }
 
     public int getNumberOfStudents() { return numberOfStudents; }
 

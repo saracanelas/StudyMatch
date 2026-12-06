@@ -4,6 +4,8 @@ import com.studymatch.studymatch.dto.RoleDistributionResponse;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.GroupSummary;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.Member;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.RoleSummary;
+import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.model.Student;
@@ -26,7 +28,7 @@ import java.util.stream.IntStream;
 
 /**
  * Connects the database to {@link RoleDistributionAlgorithm}: loads the students, preferences and grade
- * averages of a unit, runs the algorithm and turns the result into the response of the endpoint.
+ * averages of a group assignment (the students of its unit in its academic year, issue #115), runs the algorithm and turns the result into the response of the endpoint.
  * Nothing is saved: the distribution is calculated on every request. Since the algorithm is deterministic,
  * it only changes when the students, their preferences or their grades change.
  */
@@ -52,26 +54,28 @@ public class RoleDistributionService {
     }
 
     /**
-     * Calculates the distribution of the students of a unit by role and by group, with the current data.
+     * Calculates the distribution of the students of an assignment by role and by group, with the current data.
      *
-     * @param idUnit the id of the curricular unit
+     * @param idAssignment the id of the group assignment
      * @return the roles, the groups and the students who did not submit preferences
-     * @throws ResponseStatusException 404 if the unit or its group configuration does not exist,
+     * @throws ResponseStatusException 404 if the assignment or its group configuration does not exist,
      *                                 409 if the configuration is in cold start mode (it has no roles),
      *                                 400 if the unit has no students
      */
     @Transactional(readOnly = true)
-    public RoleDistributionResponse getDistribution(Long idUnit) {
-        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idUnit);
+    public RoleDistributionResponse getDistribution(Long idAssignment) {
+        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idAssignment);
+        // Every configuration belongs to an assignment (mandatory column), and every assignment to a unit
+        GroupAssignment assignment = configuration.getAssignment();
+        CurricularUnit unit = assignment.getCurricularUnit();
         if (configuration.isColdStart()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "A UC " + configuration.getCurricularUnit().getCodeUnit()
-                            + " forma os grupos em modo cold start, sem roles");
+                    "O trabalho \"" + assignment.getName() + "\" forma os grupos em modo cold start, sem roles");
         }
-        List<String> studentNumbers = enrollmentService.getStudents(idUnit);
+        List<String> studentNumbers = enrollmentService.getStudents(unit.getIdUnit(), assignment.getAcademicYear());
         if (studentNumbers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A UC " + configuration.getCurricularUnit().getCodeUnit() + " não tem alunos associados para distribuir");
+                    "A UC " + unit.getCodeUnit() + " não tem alunos associados para distribuir");
         }
 
         // Preferences by student number; only students still enrolled in the unit count
@@ -104,7 +108,7 @@ public class RoleDistributionService {
                 .filter(number -> !preferences.containsKey(number))
                 .toList();
 
-        return new RoleDistributionResponse(idUnit, studentNumbers.size(), configuration.getNumberOfStudents(),
+        return new RoleDistributionResponse(idAssignment, studentNumbers.size(), configuration.getNumberOfStudents(),
                 result.numberOfGroups(), withoutPreferences, roles, groups);
     }
 

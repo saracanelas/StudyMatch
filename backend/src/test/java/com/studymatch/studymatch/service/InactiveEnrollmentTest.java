@@ -6,11 +6,13 @@ import com.studymatch.studymatch.dto.SavedGroupsResponse.SavedGroup;
 import com.studymatch.studymatch.dto.StudentGroupResponse.Colleague;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.Group;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.model.UnitEnrollment;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
 import com.studymatch.studymatch.repository.GroupRepository;
 import com.studymatch.studymatch.repository.RolePreferenceRepository;
@@ -36,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @DataJpaTest
 @Import({EnrollmentService.class, GroupService.class, RoleDistributionService.class,
-        GroupConfigurationService.class, NotificationService.class, ColdStartDistributionService.class})
+        GroupConfigurationService.class, NotificationService.class, ColdStartDistributionService.class,
+        GroupAssignmentService.class})
 class InactiveEnrollmentTest {
 
     @Autowired private EnrollmentService enrollmentService;
@@ -45,6 +48,7 @@ class InactiveEnrollmentTest {
     @Autowired private CurricularUnitRepository unitRepository;
     @Autowired private StudentRepository studentRepository;
     @Autowired private UnitEnrollmentRepository enrollmentRepository;
+    @Autowired private GroupAssignmentRepository assignmentRepository;
     @Autowired private GroupConfigurationRepository configurationRepository;
     @Autowired private RolePreferenceRepository preferenceRepository;
     @Autowired private GroupRepository groupRepository;
@@ -53,12 +57,17 @@ class InactiveEnrollmentTest {
     private static final List<String> ROLES = List.of("Leader", "Developer", "Developer", "Tester");
 
     private Long idUnit;
+    /** "Projeto 1" of SQ in the current academic year: the groups belong to it (issue #115). */
+    private Long idAssignment;
 
     @BeforeEach
     void setUp() {
         CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "SQ", "Software Quality"));
         idUnit = unit.getIdUnit();
-        GroupConfiguration configuration = configurationRepository.save(new GroupConfiguration(unit, 4, ROLES));
+        GroupAssignment assignment = assignmentRepository.save(
+                new GroupAssignment(unit, AcademicYears.current(), "Projeto 1", null));
+        idAssignment = assignment.getIdAssignment();
+        GroupConfiguration configuration = configurationRepository.save(new GroupConfiguration(assignment, 4, ROLES));
         // Two groups of 4; everyone wants to lead, so Ana (highest average) gets Leader when she takes part
         addStudent(unit, configuration, "1", "Ana", 16.0);
         addStudent(unit, configuration, "2", "Carlos", 14.0);
@@ -76,7 +85,7 @@ class InactiveEnrollmentTest {
         Student student = new Student(null, number, name, number + "@x.pt", 2024);
         student.setGradeAverage(average);
         studentRepository.save(student);
-        enrollmentRepository.save(new UnitEnrollment(unit, number));
+        enrollmentRepository.save(new UnitEnrollment(unit, number, AcademicYears.current()));
         preferenceRepository.save(new RolePreference(configuration, number, List.of("Leader", "Developer", "Tester")));
     }
 
@@ -85,13 +94,13 @@ class InactiveEnrollmentTest {
      * group 2 with the other students.
      */
     private void saveExampleGroups() {
-        CurricularUnit unit = unitRepository.findById(idUnit).orElseThrow();
-        Group group1 = new Group(unit, 1, 13.5);
+        GroupAssignment assignment = assignmentRepository.findById(idAssignment).orElseThrow();
+        Group group1 = new Group(assignment, 1, 13.5);
         group1.addMember("1", 16.0, "Leader", 1);
         group1.addMember("2", 14.0, "Developer", 2);
         group1.addMember("3", 13.0, "Developer", 2);
         group1.addMember("4", 11.0, "Tester", 3);
-        Group group2 = new Group(unit, 2, 13.25);
+        Group group2 = new Group(assignment, 2, 13.25);
         group2.addMember("5", 15.0, "Leader", 1);
         group2.addMember("6", 14.0, "Developer", 2);
         group2.addMember("7", 12.0, "Developer", 2);
@@ -107,7 +116,7 @@ class InactiveEnrollmentTest {
     }
 
     private SavedGroup group1() {
-        return groupService.getGroups(idUnit).groups().get(0);
+        return groupService.getGroups(idAssignment).groups().get(0);
     }
 
     private static List<String> numbersOf(SavedGroup group) {
@@ -129,13 +138,13 @@ class InactiveEnrollmentTest {
         assertEquals(12.67, group1().gradeAverage());
         // The colleagues do not see her, and she gets 403
         assertEquals(List.of(new Colleague("2", "Carlos"), new Colleague("3", "Eva"), new Colleague("4", "Gonçalo")),
-                groupService.getStudentGroup(idUnit, "2").members());
+                groupService.getStudentGroup(idAssignment, "2").members());
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
-                () -> groupService.getStudentGroup(idUnit, "1")).getStatusCode());
+                () -> groupService.getStudentGroup(idAssignment, "1")).getStatusCode());
         // Only the administrator still sees her, as inactive
         assertFalse(enrollmentService.getStudents(idUnit).contains("1"));
         assertEquals(List.of("1"), enrollmentService.getInactiveStudents(idUnit));
-        assertEquals(7, enrollmentService.countStudents(idUnit));
+        assertEquals(7, enrollmentService.countStudents(idUnit, AcademicYears.current()));
 
         enrollmentService.reactivateStudent(idUnit, "1");
         nextRequest();
@@ -144,7 +153,7 @@ class InactiveEnrollmentTest {
         assertEquals(List.of("1", "2", "3", "4"), numbersOf(group1()));
         assertEquals("Leader", group1().members().get(0).role());
         assertEquals(13.5, group1().gradeAverage());
-        assertEquals(1, groupService.getStudentGroup(idUnit, "1").groupNumber());
+        assertEquals(1, groupService.getStudentGroup(idAssignment, "1").groupNumber());
         assertTrue(enrollmentService.getInactiveStudents(idUnit).isEmpty());
     }
 
@@ -154,7 +163,7 @@ class InactiveEnrollmentTest {
         enrollmentService.removeStudent(idUnit, "1");
         nextRequest();
 
-        RoleDistributionResponse withoutAna = distributionService.getDistribution(idUnit);
+        RoleDistributionResponse withoutAna = distributionService.getDistribution(idAssignment);
         assertEquals(7, withoutAna.numberOfStudents());
         assertTrue(withoutAna.groups().stream().flatMap(g -> g.members().stream())
                 .noneMatch(member -> member.studentNumber().equals("1")));
@@ -164,7 +173,7 @@ class InactiveEnrollmentTest {
         enrollmentService.reactivateStudent(idUnit, "1");
         nextRequest();
 
-        RoleDistributionResponse withAna = distributionService.getDistribution(idUnit);
+        RoleDistributionResponse withAna = distributionService.getDistribution(idAssignment);
         assertEquals(8, withAna.numberOfStudents());
         assertTrue(withAna.studentsWithoutPreferences().isEmpty());
         Member ana = withAna.groups().stream().flatMap(g -> g.members().stream())
@@ -180,17 +189,17 @@ class InactiveEnrollmentTest {
         enrollmentService.removeStudent(idUnit, "1");
         nextRequest();
 
-        groupService.deleteGroups(idUnit);
+        groupService.deleteGroups(idAssignment);
         nextRequest();
-        groupService.saveGroups(idUnit);
+        groupService.saveGroups(idAssignment);
         nextRequest();
         enrollmentService.reactivateStudent(idUnit, "1");
         nextRequest();
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> groupService.getStudentGroup(idUnit, "1"));
+                () -> groupService.getStudentGroup(idAssignment, "1"));
         assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
         assertTrue(e.getReason().contains("não está em nenhum grupo"));
-        assertEquals(7, groupService.getGroups(idUnit).groups().stream().mapToInt(g -> g.members().size()).sum());
+        assertEquals(7, groupService.getGroups(idAssignment).groups().stream().mapToInt(g -> g.members().size()).sum());
     }
 }

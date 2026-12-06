@@ -2,7 +2,9 @@
 package com.studymatch.studymatch.security;
 
 import com.studymatch.studymatch.dto.AuthResult;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.UserRole;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
 import com.studymatch.studymatch.service.EnrollmentService;
 import com.studymatch.studymatch.model.StudentCurricularUnit;
@@ -22,12 +24,14 @@ public class AccessControl {
     private final TeacherRepository teacherRepository;
     private final EnrollmentService enrollmentService;
     private final StudentCurricularUnitRepository enrollmentRepository;
+    private final GroupAssignmentRepository assignmentRepository;
 
-    public AccessControl(TeacherRepository teacherRepository, EnrollmentService enrollmentService, 
-        StudentCurricularUnitRepository enrollmentRepository) {
+    public AccessControl(TeacherRepository teacherRepository, EnrollmentService enrollmentService,
+        StudentCurricularUnitRepository enrollmentRepository, GroupAssignmentRepository assignmentRepository) {
         this.teacherRepository = teacherRepository;
         this.enrollmentService = enrollmentService;
         this.enrollmentRepository = enrollmentRepository;
+        this.assignmentRepository = assignmentRepository;
     }
 
     /** The authenticated student owns this student number. */
@@ -65,11 +69,38 @@ public class AccessControl {
                 .orElse(false);
     }
 
-    /** The authenticated student is actively enrolled in this course unit. */
-    public boolean isEnrolledInUnit(Long idUnit) {
+    /**
+     * The authenticated teacher teaches the course unit of this group assignment (issue #115). False when the
+     * assignment does not exist.
+     */
+    public boolean teachesAssignment(Long idAssignment) {
         AuthResult user = currentUser();
-        return user != null && user.role() == UserRole.STUDENT && user.studentNumber() != null
-                && enrollmentService.isEnrolled(idUnit, user.studentNumber());
+        if (user == null || user.role() != UserRole.TEACHER || idAssignment == null) {
+            return false;
+        }
+        return assignmentRepository.findById(idAssignment)
+                .map(assignment -> teacherRepository.existsByIdTeacherAndCurricularUnits_IdUnit(user.id(),
+                        assignment.getCurricularUnit().getIdUnit()))
+                .orElse(false);
+    }
+
+    /**
+     * The authenticated student is actively enrolled in the course unit of this group assignment, in the
+     * assignment's academic year (issue #115). False when the assignment does not exist.
+     */
+    public boolean isEnrolledInAssignment(Long idAssignment) {
+        AuthResult user = currentUser();
+        if (user == null || user.role() != UserRole.STUDENT || user.studentNumber() == null || idAssignment == null) {
+            return false;
+        }
+        return assignmentRepository.findById(idAssignment)
+                .map(assignment -> isEnrolled(assignment, user.studentNumber()))
+                .orElse(false);
+    }
+
+    private boolean isEnrolled(GroupAssignment assignment, String studentNumber) {
+        return enrollmentService.isEnrolled(assignment.getCurricularUnit().getIdUnit(), studentNumber,
+                assignment.getAcademicYear());
     }
 
     private AuthResult currentUser() {

@@ -2,6 +2,7 @@ package com.studymatch.studymatch.controller;
 
 import com.studymatch.studymatch.dto.GroupConfigurationRequest;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.GroupFormationMode;
 import com.studymatch.studymatch.service.GroupConfigurationService;
@@ -25,7 +26,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class GroupConfigurationControllerTest {
 
-    private static final String URL = "/api/units/1/group-configuration";
+    private static final String URL = "/api/assignments/1/group-configuration";
+
+    /** "Projeto 1" of SQ, the assignment the configuration belongs to (issue #115). */
+    private static final GroupAssignment ASSIGNMENT =
+            new GroupAssignment(new CurricularUnit(1L, "SQ", "Software Quality"), "2026/27", "Projeto 1", null);
 
     private GroupConfigurationService service;
     private MockMvc mockMvc;
@@ -38,7 +43,7 @@ class GroupConfigurationControllerTest {
     }
 
     private static GroupConfiguration configuration(int students, List<String> roles) {
-        return new GroupConfiguration(new CurricularUnit(1L, "SQ", "Software Quality"), students, roles);
+        return new GroupConfiguration(ASSIGNMENT, students, roles);
     }
 
     private void expectBadRequest(String json, String message) throws Exception {
@@ -49,7 +54,7 @@ class GroupConfigurationControllerTest {
     }
 
     @Test
-    @DisplayName("GET returns the configuration with the unit id and no nested unit")
+    @DisplayName("GET returns the configuration with the unit id and no nested unit nor assignment")
     void getConfiguration() throws Exception {
         when(service.getConfiguration(1L)).thenReturn(configuration(2, List.of("Líder", "Programador")));
 
@@ -58,7 +63,8 @@ class GroupConfigurationControllerTest {
                 .andExpect(jsonPath("$.idUnit").value(1))
                 .andExpect(jsonPath("$.numberOfStudents").value(2))
                 .andExpect(jsonPath("$.roles[1]").value("Programador"))
-                .andExpect(jsonPath("$.curricularUnit").doesNotExist());
+                .andExpect(jsonPath("$.curricularUnit").doesNotExist())
+                .andExpect(jsonPath("$.assignment").doesNotExist());
     }
 
     @Test
@@ -87,7 +93,7 @@ class GroupConfigurationControllerTest {
     @DisplayName("POST in cold start mode, with only the number of students, returns 201 with the mode")
     void createColdStartConfiguration() throws Exception {
         when(service.createConfiguration(eq(1L), any(GroupConfigurationRequest.class)))
-                .thenReturn(GroupConfiguration.coldStart(new CurricularUnit(1L, "SQ", "Software Quality"), 4));
+                .thenReturn(GroupConfiguration.coldStart(ASSIGNMENT, 4));
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"numberOfStudents\":4,\"mode\":\"COLD_START\"}"))

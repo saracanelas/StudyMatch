@@ -25,7 +25,8 @@ public class Notification {
     @JoinColumn(name = "id_unit", nullable = false)
     private CurricularUnit curricularUnit;
 
-    @Column(nullable = false, length = 255)
+    // Long enough for the messages that name the assignment and the unit (issue #115)
+    @Column(nullable = false, length = 500)
     private String message;
 
     @Column(nullable = false)

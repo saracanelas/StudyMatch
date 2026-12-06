@@ -5,12 +5,13 @@ import com.studymatch.studymatch.dto.RoleDistributionResponse.GroupSummary;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.Member;
 import com.studymatch.studymatch.dto.SavedGroupsResponse;
 import com.studymatch.studymatch.dto.StudentGroupResponse;
+import com.studymatch.studymatch.model.AssignmentStatus;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.dto.ColdStartDistributionResponse;
 import com.studymatch.studymatch.model.Group;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.Student;
-import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.GroupRepository;
 import com.studymatch.studymatch.repository.StudentGroupRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
@@ -43,26 +44,30 @@ class GroupServiceTest {
     private GroupConfigurationService configurationService;
     private ColdStartDistributionService coldStartService;
     private NotificationService notificationService;
+    private GroupAssignmentService assignmentService;
     private GroupService service;
 
-    private final CurricularUnit unit = new CurricularUnit(1L, "SQ", "Software Quality");
+    // Assignment 1: "Projeto 1" of SQ (unit 1) in 2026/27, open
+    private final GroupAssignment assignment =
+            new GroupAssignment(new CurricularUnit(1L, "SQ", "Software Quality"), "2026/27", "Projeto 1", null);
 
     @BeforeEach
     void setUp() {
         groupRepository = Mockito.mock(GroupRepository.class);
         studentGroupRepository = Mockito.mock(StudentGroupRepository.class);
-        CurricularUnitRepository unitRepository = Mockito.mock(CurricularUnitRepository.class);
+        assignmentService = Mockito.mock(GroupAssignmentService.class);
         studentRepository = Mockito.mock(StudentRepository.class);
         distributionService = Mockito.mock(RoleDistributionService.class);
         enrollmentService = Mockito.mock(EnrollmentService.class);
         configurationService = Mockito.mock(GroupConfigurationService.class);
         coldStartService = Mockito.mock(ColdStartDistributionService.class);
         notificationService = Mockito.mock(NotificationService.class);
-        service = new GroupService(groupRepository, studentGroupRepository, unitRepository, studentRepository,
+        service = new GroupService(groupRepository, studentGroupRepository, assignmentService, studentRepository,
                 distributionService, enrollmentService, configurationService, coldStartService, notificationService);
-        // By default the unit forms its groups by roles
-        when(configurationService.getConfiguration(1L)).thenReturn(new GroupConfiguration(unit, 2, List.of("Leader", "Tester")));
-        when(unitRepository.findById(1L)).thenReturn(Optional.of(unit));
+        // By default the assignment forms its groups by roles
+        when(configurationService.getConfiguration(1L)).thenReturn(new GroupConfiguration(assignment, 2, List.of("Leader", "Tester")));
+        when(assignmentService.findAssignment(1L)).thenReturn(assignment);
+        when(assignmentService.findEditable(1L)).thenReturn(assignment);
         when(studentRepository.findByNumberStudentIn(any())).thenReturn(List.of(
                 student("1", "Ana"), student("2", "Bruno"), student("3", "Carla")));
     }
@@ -76,7 +81,7 @@ class GroupServiceTest {
      * without a role.
      */
     private Group savedGroup() {
-        Group group = new Group(unit, 1, 14.0);
+        Group group = new Group(assignment, 1, 14.0);
         group.addMember("1", 16.0, "Leader", 1);
         group.addMember("2", 12.0, "Tester", 2);
         group.addMember("3", 14.0, null, null);
@@ -100,7 +105,7 @@ class GroupServiceTest {
         verify(groupRepository).saveAll(saved.capture());
         Group group = saved.getValue().get(0);
         assertEquals(1, group.getGroupNumber());
-        assertSame(unit, group.getCurricularUnit());
+        assertSame(assignment, group.getAssignment());
         assertEquals(List.of("1", "2", "3"), group.getMembers().stream().map(m -> m.getStudentNumber()).toList());
         assertEquals(List.of(0, 1, 2), group.getMembers().stream().map(m -> m.getMemberPosition()).toList());
         // The student left over is saved without a role
@@ -114,7 +119,7 @@ class GroupServiceTest {
     @Test
     @DisplayName("saveGroups in cold start mode saves the groups of the quiz profiles, with the profile as role")
     void saveGroupsColdStart() {
-        when(configurationService.getConfiguration(1L)).thenReturn(GroupConfiguration.coldStart(unit, 3));
+        when(configurationService.getConfiguration(1L)).thenReturn(GroupConfiguration.coldStart(assignment, 3));
         Member ana = new Member("1", "Ana", null, "LEADER", null);
         Member bruno = new Member("2", "Bruno", null, "CREATIVE", null);
         Member carla = new Member("3", "Carla", null, null, null); // did not answer the quiz
@@ -136,12 +141,12 @@ class GroupServiceTest {
     @Test
     @DisplayName("getStudentGroup of a cold start unit never shows the profiles")
     void studentGroupWithoutProfiles() {
-        Group group = new Group(unit, 1, null);
+        Group group = new Group(assignment, 1, null);
         group.addMember("1", null, "LEADER", null);
         group.addMember("2", null, "CREATIVE", null);
-        when(enrollmentService.isEnrolled(1L, "1")).thenReturn(true);
-        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
-        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "1"))
+        when(enrollmentService.isEnrolled(1L, "1", "2026/27")).thenReturn(true);
+        when(groupRepository.existsByAssignmentIdAssignment(1L)).thenReturn(true);
+        when(studentGroupRepository.findByGroupAssignmentIdAssignmentAndStudentNumber(1L, "1"))
                 .thenReturn(Optional.of(group.getMembers().get(0)));
 
         StudentGroupResponse response = service.getStudentGroup(1L, "1");
@@ -154,7 +159,7 @@ class GroupServiceTest {
     @Test
     @DisplayName("saveGroups returns 409 when the groups were already saved, without running the distribution")
     void saveGroupsTwice() {
-        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
+        when(groupRepository.existsByAssignmentIdAssignment(1L)).thenReturn(true);
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.saveGroups(1L));
 
@@ -178,7 +183,7 @@ class GroupServiceTest {
     @Test
     @DisplayName("getGroups returns the saved groups with the names, roles and 'no role' as null")
     void getGroups() {
-        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of(savedGroup()));
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(List.of(savedGroup()));
 
         SavedGroupsResponse response = service.getGroups(1L);
 
@@ -193,7 +198,7 @@ class GroupServiceTest {
     void getGroupsWithoutInactiveMember() {
         Group group = savedGroup();
         group.getMembers().get(0).setActive(false); // Ana (16.0) was removed from the unit
-        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of(group));
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(List.of(group));
 
         SavedGroupsResponse response = service.getGroups(1L);
 
@@ -209,9 +214,9 @@ class GroupServiceTest {
         Group group = savedGroup();
         group.getMembers().get(0).setActive(false); // Ana
         // Bruno, still in the unit, asks for his group
-        when(enrollmentService.isEnrolled(1L, "2")).thenReturn(true);
-        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
-        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "2"))
+        when(enrollmentService.isEnrolled(1L, "2", "2026/27")).thenReturn(true);
+        when(groupRepository.existsByAssignmentIdAssignment(1L)).thenReturn(true);
+        when(studentGroupRepository.findByGroupAssignmentIdAssignmentAndStudentNumber(1L, "2"))
                 .thenReturn(Optional.of(group.getMembers().get(1)));
 
         // He sees himself and Carla, but no longer Ana
@@ -219,17 +224,19 @@ class GroupServiceTest {
                 new StudentGroupResponse.Colleague("3", "Carla")), service.getStudentGroup(1L, "2").members());
 
         // Safeguard: an inactive place is never returned, even if the enrollment were active
-        when(enrollmentService.isEnrolled(1L, "1")).thenReturn(true);
-        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "1"))
+        when(enrollmentService.isEnrolled(1L, "1", "2026/27")).thenReturn(true);
+        when(studentGroupRepository.findByGroupAssignmentIdAssignmentAndStudentNumber(1L, "1"))
                 .thenReturn(Optional.of(group.getMembers().get(0)));
         assertEquals(HttpStatus.NOT_FOUND,
                 assertThrows(ResponseStatusException.class, () -> service.getStudentGroup(1L, "1")).getStatusCode());
     }
 
     @Test
-    @DisplayName("getGroups returns an empty list when the groups were not saved yet, and 404 for a unit that does not exist")
+    @DisplayName("getGroups returns an empty list when the groups were not saved yet, and 404 for an assignment that does not exist")
     void getGroupsNotSaved() {
-        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of());
+        when(assignmentService.findAssignment(99L))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Trabalho 99 não encontrado"));
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(List.of());
 
         SavedGroupsResponse response = service.getGroups(1L);
 
@@ -243,11 +250,11 @@ class GroupServiceTest {
     @DisplayName("deleteGroups deletes the saved groups, or returns 404 when there are none")
     void deleteGroups() {
         List<Group> groups = List.of(savedGroup());
-        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(groups);
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(groups);
         service.deleteGroups(1L);
         verify(groupRepository).deleteAll(groups);
 
-        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of());
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(List.of());
         assertEquals(HttpStatus.NOT_FOUND,
                 assertThrows(ResponseStatusException.class, () -> service.deleteGroups(1L)).getStatusCode());
     }
@@ -256,20 +263,20 @@ class GroupServiceTest {
     @DisplayName("deleteGroups notifies every active student of the unit")
     void deleteGroupsNotifiesStudents() {
         // Unit 1 has one saved group and three active students
-        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of(savedGroup()));
-        when(enrollmentService.getStudents(1L)).thenReturn(List.of("1", "2", "3"));
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(List.of(savedGroup()));
+        when(enrollmentService.getStudents(1L, "2026/27")).thenReturn(List.of("1", "2", "3"));
 
         service.deleteGroups(1L);
 
         // The three students are told that the groups of unit 1 were deleted
-        verify(notificationService).notifyGroupsDeleted(unit, List.of("1", "2", "3"));
+        verify(notificationService).notifyGroupsDeleted(assignment, List.of("1", "2", "3"));
     }
 
     @Test
     @DisplayName("deleteGroups with no saved groups returns 404 and notifies nobody")
     void deleteGroupsNotFoundNotifiesNobody() {
         // Unit 1 has no saved groups
-        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of());
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(List.of());
 
         // Nothing to delete: 404, and no student gets a notification about groups that never existed
         assertEquals(HttpStatus.NOT_FOUND,
@@ -282,7 +289,7 @@ class GroupServiceTest {
     void groupsCanBeFormedAgainAfterDelete() {
         // Unit 1 by roles (configuration from setUp) with group 1 already saved
         List<Group> groups = List.of(savedGroup());
-        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(groups);
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(groups);
 
         service.deleteGroups(1L);
 
@@ -292,7 +299,7 @@ class GroupServiceTest {
 
         // The unit no longer has saved groups, and the distribution (built from the same preferences)
         // still gives Ana as Leader and Bruno as Tester
-        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(false);
+        when(groupRepository.existsByAssignmentIdAssignment(1L)).thenReturn(false);
         Member ana = new Member("1", "Ana", 16.0, "Leader", 1);
         Member bruno = new Member("2", "Bruno", 12.0, "Tester", 2);
         Member carla = new Member("3", "Carla", 14.0, null, null);
@@ -312,9 +319,9 @@ class GroupServiceTest {
     @DisplayName("getStudentGroup returns the group number and every colleague, with names only")
     void getStudentGroup() {
         Group group = savedGroup();
-        when(enrollmentService.isEnrolled(1L, "2")).thenReturn(true);
-        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
-        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "2"))
+        when(enrollmentService.isEnrolled(1L, "2", "2026/27")).thenReturn(true);
+        when(groupRepository.existsByAssignmentIdAssignment(1L)).thenReturn(true);
+        when(studentGroupRepository.findByGroupAssignmentIdAssignmentAndStudentNumber(1L, "2"))
                 .thenReturn(Optional.of(group.getMembers().get(1)));
 
         StudentGroupResponse response = service.getStudentGroup(1L, "2");
@@ -328,7 +335,7 @@ class GroupServiceTest {
     @Test
     @DisplayName("getStudentGroup returns 403 for a student who is not in the unit")
     void getStudentGroupNotEnrolled() {
-        when(enrollmentService.isEnrolled(1L, "7")).thenReturn(false);
+        when(enrollmentService.isEnrolled(1L, "7", "2026/27")).thenReturn(false);
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.getStudentGroup(1L, "7"));
 
@@ -338,16 +345,16 @@ class GroupServiceTest {
     @Test
     @DisplayName("getStudentGroup returns 404 when the groups were not formed yet or the student is in none")
     void getStudentGroupNotFound() {
-        when(enrollmentService.isEnrolled(1L, "2")).thenReturn(true);
-        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(false);
+        when(enrollmentService.isEnrolled(1L, "2", "2026/27")).thenReturn(true);
+        when(groupRepository.existsByAssignmentIdAssignment(1L)).thenReturn(false);
         ResponseStatusException notFormed =
                 assertThrows(ResponseStatusException.class, () -> service.getStudentGroup(1L, "2"));
         assertEquals(HttpStatus.NOT_FOUND, notFormed.getStatusCode());
         assertTrue(notFormed.getReason().contains("ainda não foram formados"));
 
         // Saved, but the student was enrolled after the groups were formed
-        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(true);
-        when(studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(1L, "2")).thenReturn(Optional.empty());
+        when(groupRepository.existsByAssignmentIdAssignment(1L)).thenReturn(true);
+        when(studentGroupRepository.findByGroupAssignmentIdAssignmentAndStudentNumber(1L, "2")).thenReturn(Optional.empty());
         ResponseStatusException inNone =
                 assertThrows(ResponseStatusException.class, () -> service.getStudentGroup(1L, "2"));
         assertEquals(HttpStatus.NOT_FOUND, inNone.getStatusCode());
@@ -360,5 +367,66 @@ class GroupServiceTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.getStudentGroup(1L, "a-b"));
 
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
+    }
+
+    // ---------- Assignments (issue #115) ----------
+
+    @Test
+    @DisplayName("saveGroups marks the assignment GROUPS_FORMED and deleteGroups makes it OPEN again")
+    void statusFollowsTheGroups() {
+        // The distribution gives one group of Ana and Bruno
+        when(distributionService.getDistribution(1L)).thenReturn(new RoleDistributionResponse(1L, 2, 2, 1,
+                List.of(), List.of(), List.of(new GroupSummary(1, 14.0, List.of(
+                        new Member("1", "Ana", 16.0, "Leader", 1), new Member("2", "Bruno", 12.0, "Tester", 1))))));
+        when(groupRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.saveGroups(1L);
+        // With the groups saved, the assignment no longer takes preferences
+        assertEquals(AssignmentStatus.GROUPS_FORMED, assignment.getStatus());
+
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(List.of(savedGroup()));
+        service.deleteGroups(1L);
+        // Without groups it is open again, to form them once more
+        assertEquals(AssignmentStatus.OPEN, assignment.getStatus());
+    }
+
+    @Test
+    @DisplayName("saveGroups and deleteGroups return 409 when the assignment is archived, changing nothing")
+    void archivedGroupsAreReadOnly() {
+        // The assignment service refuses to change an archived assignment
+        when(assignmentService.findEditable(1L))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "O trabalho está arquivado"));
+
+        assertEquals(HttpStatus.CONFLICT,
+                assertThrows(ResponseStatusException.class, () -> service.saveGroups(1L)).getStatusCode());
+        assertEquals(HttpStatus.CONFLICT,
+                assertThrows(ResponseStatusException.class, () -> service.deleteGroups(1L)).getStatusCode());
+        // Nothing is formed, saved, deleted or notified
+        verifyNoInteractions(distributionService, notificationService);
+        verify(groupRepository, never()).saveAll(any());
+        verify(groupRepository, never()).deleteAll(any());
+    }
+
+    @Test
+    @DisplayName("getGroups of an archived assignment still returns its groups (read only)")
+    void archivedGroupsCanBeRead() {
+        // getGroups only needs the assignment to exist: it does not ask whether it can be changed
+        when(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(1L)).thenReturn(List.of(savedGroup()));
+
+        assertEquals(1, service.getGroups(1L).groups().size());
+        verify(assignmentService, never()).findEditable(any());
+    }
+
+    @Test
+    @DisplayName("getStudentGroup checks the enrollment in the assignment's academic year")
+    void studentGroupOfAnotherYear() {
+        // Ana was in SQ in 2025/26, not in 2026/27 (the year of the assignment)
+        when(enrollmentService.isEnrolled(1L, "1", "2025/26")).thenReturn(true);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.getStudentGroup(1L, "1"));
+
+        // 403: only the enrollment of the assignment's year counts
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatusCode());
+        verify(enrollmentService).isEnrolled(1L, "1", "2026/27");
     }
 }

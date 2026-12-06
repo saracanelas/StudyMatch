@@ -60,3 +60,24 @@ export function downloadCsv(filename, content) {
     link.click();
     URL.revokeObjectURL(url);
 }
+/**
+ * Turns a name into a piece of a file name: lower case, without accents, words joined by "-".
+ * "Projeto Ágil 1" gives "projeto-agil-1".
+ */
+function slug(text) {
+    return text
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * File name of the groups of an assignment: unit code, assignment name and academic year,
+ * e.g. "grupos-ES-projeto-1-2026-27.csv".
+ */
+export function groupsCsvName(assignment) {
+    const parts = ["grupos", assignment.codeUnit, slug(assignment.name), assignment.academicYear.replace("/", "-")];
+    return `${parts.filter(Boolean).join("-")}.csv`;
+}

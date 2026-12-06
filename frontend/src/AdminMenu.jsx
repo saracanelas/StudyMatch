@@ -6,6 +6,7 @@ import Toast from "./components/Toast";
 import AdminFormPage from "./pages/AdminFormPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
 import AdminsPage from "./pages/AdminsPage";
+import AssignmentsPage from "./pages/AssignmentsPage";
 import CatalogPage from "./pages/CatalogPage";
 import CourseFormPage from "./pages/CourseFormPage";
 import GroupConfigurationPage from "./pages/GroupConfigurationPage";
@@ -25,8 +26,10 @@ import UnitFormPage from "./pages/UnitFormPage";
  */
 export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChange }) {
     // Open page in the sidebar: "overview" (Visão geral, the home page), "catalog" (Cursos e UCs), "students",
-    // "teachers", "unitStudents", "groups", "savedGroups" or "admins"
+    // "teachers", "unitStudents", "assignments", "groups", "savedGroups" or "admins"
     const [section, setSection] = useState("overview");
+    // The assignment last opened from "Trabalhos", as { unitId, assignmentId }: the group pages open with it chosen
+    const [assignmentSelection, setAssignmentSelection] = useState(null);
     // Open form: null, or { type: "course" | "unit" | "student" | "teacher" | "admin", id } (id is null when creating)
     const [form, setForm] = useState(null);
 
@@ -355,10 +358,21 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                         />
                     ) : section === "unitStudents" ? (
                         <UnitStudentsPage units={units} students={students} onNotify={showToast} />
+                    ) : section === "assignments" ? (
+                        <AssignmentsPage
+                            units={units}
+                            onNotify={showToast}
+                            isAdmin
+                            initialUnitId={assignmentSelection?.unitId}
+                            onOpen={(assignment, target) => {
+                                setAssignmentSelection({ unitId: assignment.idUnit, assignmentId: assignment.idAssignment });
+                                setSection(target);
+                            }}
+                        />
                     ) : section === "groups" ? (
-                        <GroupConfigurationPage units={units} onNotify={showToast} isAdmin />
+                        <GroupConfigurationPage units={units} onNotify={showToast} isAdmin initialSelection={assignmentSelection} />
                     ) : section === "savedGroups" ? (
-                        <SavedGroupsPage units={units} onNotify={showToast} isAdmin />
+                        <SavedGroupsPage units={units} onNotify={showToast} isAdmin initialSelection={assignmentSelection} />
                     ) : (
                         <StudentsPage
                             students={students}

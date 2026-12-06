@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { GROUP_MODES, deleteSavedGroups, getColdStartDistribution, getGroupConfiguration, getSavedGroups, saveGroups } from "../api";
 import { QUIZ_ROLES } from "../data/quizQuestions";
-import { Button, Card, CountPill, ErrorBanner, Notice, PageHeader, SectionTitle, SelectField } from "../components/ui";
+import { Button, Card, CountPill, ErrorBanner, Notice, PageHeader, SectionTitle } from "../components/ui";
 import { formatGrade } from "../components/format";
 import { BookIcon, CheckIcon, GroupsIcon, InfoIcon } from "../components/Icons";
-import { downloadCsv, groupsToCsv } from "../components/exportCsv";
+import { downloadCsv, groupsCsvName, groupsToCsv } from "../components/exportCsv";
+import AssignmentPicker from "../components/AssignmentPicker";
+import { assignmentLabel, isArchived } from "../components/assignments";
 
 /** "3 de dezembro de 2026, 10:00" */
 function formatDateTime(value) {
@@ -64,50 +66,56 @@ function GroupCard({ group, isColdStart }) {
 }
 
 /**
- * Page where the teacher forms and saves the groups of a curricular unit and consults them. With roles it shows the
+ * Page where the teacher picks a curricular unit and one of its group assignments (trabalhos), forms and saves the
+ * groups of that assignment and consults them. With roles it shows the
  * role of each member; in cold start mode it shows first a preview of the groups formed from the quiz profiles, and
  * then the profile of each member. Once saved the groups do not change: the teacher of the unit or the administrator
  * deletes them so they are formed again, with the same configuration and preferences (issue #104). With `isAdmin`
- * the page only consults and deletes: forming the groups is the teacher's work.
+ * the page only consults and deletes: forming the groups is the teacher's work. The groups of an archived assignment
+ * can only be consulted (and exported). `initialSelection` ({ unitId, assignmentId }) opens the page with an
+ * assignment already chosen.
  */
-export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
-    const [selectedUnitId, setSelectedUnitId] = useState("");
-    const [saved, setSaved] = useState(null); // { savedAt, groups } of the selected unit
+export default function SavedGroupsPage({ units, onNotify, isAdmin = false, initialSelection = null }) {
+    const [assignment, setAssignment] = useState(null); // the chosen assignment, or null
+    const [saved, setSaved] = useState(null); // { savedAt, groups } of the chosen assignment
     const [configuration, setConfiguration] = useState(null); // { mode, ... }, or null without configuration
     const [preview, setPreview] = useState(null); // cold start groups not saved yet
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState("");
 
-    const selectedUnit = units.find((unit) => String(unit.id) === String(selectedUnitId));
+    const assignmentId = assignment?.idAssignment;
+    const archived = isArchived(assignment);
     const hasGroups = saved && saved.groups.length > 0;
     const isColdStart = configuration?.mode === GROUP_MODES.COLD_START;
 
     /** Loads the cold start preview; shows the error (e.g. no students) without hiding the rest of the page. */
-    async function loadPreview(unitId) {
+    async function loadPreview(id) {
         try {
-            setPreview(await getColdStartDistribution(unitId));
+            setPreview(await getColdStartDistribution(id));
         } catch (err) {
             setPreview(null);
             setError(err.message);
         }
     }
 
-    /** Selects a unit and loads its configuration and saved groups (and, in cold start, the preview). */
-    async function handleSelectUnit(unitId) {
-        setSelectedUnitId(unitId);
+    /** Selects an assignment and loads its configuration and saved groups (and, in cold start, the preview). */
+    async function handleSelectAssignment(selected) {
+        setAssignment(selected);
         setSaved(null);
         setConfiguration(null);
         setPreview(null);
         setError("");
-        if (!unitId) return;
+        if (!selected) return;
         setIsLoading(true);
         try {
-            const [savedGroups, unitConfiguration] = await Promise.all([getSavedGroups(unitId), getGroupConfiguration(unitId)]);
+            const id = selected.idAssignment;
+            const [savedGroups, assignmentConfiguration] = await Promise.all([getSavedGroups(id), getGroupConfiguration(id)]);
             setSaved(savedGroups);
-            setConfiguration(unitConfiguration);
-            if (unitConfiguration?.mode === GROUP_MODES.COLD_START && savedGroups.groups.length === 0) {
-                await loadPreview(unitId);
+            setConfiguration(assignmentConfiguration);
+            const canPreview = !isArchived(selected) && savedGroups.groups.length === 0;
+            if (assignmentConfiguration?.mode === GROUP_MODES.COLD_START && canPreview) {
+                await loadPreview(id);
             }
         } catch (err) {
             setError(err.message);
@@ -128,7 +136,7 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
         setIsSaving(true);
         setError("");
         try {
-            setSaved(await saveGroups(selectedUnitId));
+            setSaved(await saveGroups(assignmentId));
             setPreview(null);
             onNotify("success", "Grupos formados e guardados.");
         } catch (err) {
@@ -142,12 +150,12 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
     /** Teacher or administrator: deletes the saved groups (not the configuration) so they can be formed again. */
     async function handleDelete() {
         const confirmed = window.confirm(
-            "Os grupos desta UC serão eliminados. A configuração e as preferências mantêm-se. " +
+            "Os grupos deste trabalho serão eliminados. A configuração e as preferências mantêm-se. " +
                 "Os alunos da UC serão notificados. Deseja eliminar?"
         );
         if (!confirmed) return;
         try {
-            await deleteSavedGroups(selectedUnitId);
+            await deleteSavedGroups(assignmentId);
             setSaved({ savedAt: null, groups: [] });
             onNotify(
                 "success",
@@ -156,17 +164,17 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
                     : "Grupos eliminados e alunos notificados. Já os pode formar de novo."
             );
             if (isColdStart) {
-                await loadPreview(selectedUnitId);
+                await loadPreview(assignmentId);
             }
         } catch (err) {
             onNotify("error", err.message);
         }
     }
 
-    // Exports the saved groups from the selected course unit to a CSV file
+    // Exports the saved groups of the chosen assignment to a CSV file, e.g. "grupos-ES-projeto-1-2026-27.csv"
     function handleExport() {
         const csv = groupsToCsv(saved.groups, isColdStart);
-        downloadCsv(`grupos-${selectedUnit.code}.csv`, csv);
+        downloadCsv(groupsCsvName(assignment), csv);
         onNotify("success", "Ficheiro exportado.");
     }
 
@@ -178,20 +186,18 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
                 title="Grupos formados"
                 description={
                     isAdmin
-                        ? "Consulte os grupos guardados de cada UC, com os alunos e a role (ou o perfil do quiz) de cada um, e elimine-os se for preciso."
-                        : "Forme e guarde os grupos de uma UC como resultado final e consulte os alunos e a role (ou o perfil do quiz) de cada um."
+                        ? "Consulte os grupos guardados de cada trabalho, com os alunos e a role (ou o perfil do quiz) de cada um, e elimine-os se for preciso."
+                        : "Forme e guarde os grupos de um trabalho como resultado final e consulte os alunos e a role (ou o perfil do quiz) de cada um."
                 }
             />
 
             <Card className="mt-6">
-                <SelectField label="Unidade curricular" value={selectedUnitId} onChange={(event) => handleSelectUnit(event.target.value)}>
-                    <option value="">Escolha uma unidade curricular</option>
-                    {units.map((unit) => (
-                        <option key={unit.id} value={unit.id}>
-                            {unit.code} · {unit.name}
-                        </option>
-                    ))}
-                </SelectField>
+                <AssignmentPicker
+                    units={units}
+                    onChange={handleSelectAssignment}
+                    onError={setError}
+                    initialSelection={initialSelection}
+                />
             </Card>
 
             <div className="mt-4">
@@ -200,11 +206,19 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
 
             {isLoading && <p className="py-12 text-center text-sm text-muted">A carregar os grupos…</p>}
 
-            {selectedUnit && !isLoading && saved && !hasGroups && (
+            {assignment && !isLoading && saved && !hasGroups && archived && (
+                <Card className="mt-4">
+                    <Notice icon={InfoIcon}>
+                        O trabalho “{assignment.name}” ({assignment.academicYear}) está arquivado e não tem grupos guardados.
+                    </Notice>
+                </Card>
+            )}
+
+            {assignment && !isLoading && saved && !hasGroups && !archived && (
                 <Card className="mt-4 space-y-5">
                     <SectionTitle
                         title="Grupos ainda não guardados"
-                        aside={isColdStart ? `${selectedUnit.code} · cold start` : selectedUnit.code}
+                        aside={isColdStart ? `${assignmentLabel(assignment)} · cold start` : assignmentLabel(assignment)}
                         description={
                             isColdStart
                                 ? "Enquanto não forem guardados, os grupos mudam sempre que os alunos da UC ou as respostas ao quiz mudam."
@@ -242,7 +256,7 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
                 </Card>
             )}
 
-            {selectedUnit && !isLoading && !hasGroups && isColdStart && preview && (
+            {assignment && !isLoading && !hasGroups && isColdStart && preview && (
                 <>
                     <p className="mt-4 text-sm text-muted">
                         Pré-visualização: {preview.numberOfGroups} grupo(s) de {preview.groupSize} aluno(s) (ainda não guardados).
@@ -255,12 +269,13 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
                 </>
             )}
 
-            {selectedUnit && !isLoading && hasGroups && (
+            {assignment && !isLoading && hasGroups && (
                 <>
                     <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <p className="text-sm text-muted">
                             {saved.groups.length} grupo(s) guardado(s) em {formatDateTime(saved.savedAt)}
                             {isColdStart && " a partir do quiz inicial (cold start)"}.
+                            {archived && " Trabalho arquivado: os grupos só podem ser consultados."}
                         </p>
                         <Button variant="secondary" onClick={handleExport}>
                             Exportar CSV
@@ -271,23 +286,27 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
                             <GroupCard key={group.groupNumber} group={group} isColdStart={isColdStart} />
                         ))}
                     </div>
-                    <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-xs text-muted">
-                            {isAdmin
-                                ? "Ao eliminar os grupos, o docente da UC pode formá-los de novo."
-                                : "Ao eliminar os grupos, a configuração e as preferências mantêm-se e pode formá-los de novo."}
-                        </p>
-                        <Button variant="danger" onClick={handleDelete}>
-                            Eliminar grupos
-                        </Button>
-                    </Card>
+                    {!archived && (
+                        <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-xs text-muted">
+                                {isAdmin
+                                    ? "Ao eliminar os grupos, o docente da UC pode formá-los de novo."
+                                    : "Ao eliminar os grupos, a configuração e as preferências mantêm-se e pode formá-los de novo."}
+                            </p>
+                            <Button variant="danger" onClick={handleDelete}>
+                                Eliminar grupos
+                            </Button>
+                        </Card>
+                    )}
                 </>
             )}
 
-            {!selectedUnitId && (
+            {!assignment && !isLoading && (
                 <p className="mt-5 flex items-center gap-2 text-xs text-muted">
                     <InfoIcon size={14} />
-                    {isAdmin ? "Escolha uma UC para ver os seus grupos." : "Escolha uma UC para ver ou guardar os seus grupos."}
+                    {isAdmin
+                        ? "Escolha uma UC e um trabalho para ver os seus grupos."
+                        : "Escolha uma UC e um trabalho para ver ou guardar os seus grupos."}
                 </p>
             )}
         </div>

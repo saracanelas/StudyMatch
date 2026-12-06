@@ -3,6 +3,7 @@ package com.studymatch.studymatch.service;
 import com.studymatch.studymatch.dto.ColdStartDistributionResponse;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.Member;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.QuizResult;
 import com.studymatch.studymatch.model.QuizRole;
@@ -38,7 +39,9 @@ class ColdStartDistributionServiceTest {
     private StudentRepository studentRepository;
     private ColdStartDistributionService service;
 
-    private final CurricularUnit unit = new CurricularUnit(1L, "SQ", "Software Quality");
+    // Assignment 1: "Projeto 1" of SQ in 2026/27; its groups use the SQ students of that year
+    private final GroupAssignment assignment =
+            new GroupAssignment(new CurricularUnit(1L, "SQ", "Software Quality"), "2026/27", "Projeto 1", null);
 
     @BeforeEach
     void setUp() {
@@ -48,7 +51,7 @@ class ColdStartDistributionServiceTest {
         studentRepository = Mockito.mock(StudentRepository.class);
         service = new ColdStartDistributionService(configurationService, enrollmentService,
                 quizResultRepository, studentRepository);
-        when(configurationService.getConfiguration(1L)).thenReturn(GroupConfiguration.coldStart(unit, 2));
+        when(configurationService.getConfiguration(1L)).thenReturn(GroupConfiguration.coldStart(assignment, 2));
     }
 
     private static Student student(String number, String name) {
@@ -68,7 +71,7 @@ class ColdStartDistributionServiceTest {
         Student bruno = student("2", "Bruno");
         Student carla = student("3", "Carla");
         Student duarte = student("4", "Duarte");
-        when(enrollmentService.getStudents(1L)).thenReturn(List.of("1", "2", "3", "4"));
+        when(enrollmentService.getStudents(1L, "2026/27")).thenReturn(List.of("1", "2", "3", "4"));
         when(studentRepository.findByNumberStudentIn(any())).thenReturn(List.of(ana, bruno, carla, duarte));
         // Ana and Bruno are both leaders, Carla is creative, Duarte did not answer (he has no quiz result)
         when(quizResultRepository.findByStudent_NumberStudentIn(any())).thenReturn(List.of(
@@ -95,7 +98,7 @@ class ColdStartDistributionServiceTest {
     @DisplayName("getDistribution returns 409 when the unit forms its groups by roles")
     void rolesConfiguration() {
         // Unit 1 now has a configuration by roles (A and B) instead of cold start
-        when(configurationService.getConfiguration(1L)).thenReturn(new GroupConfiguration(unit, 2, List.of("A", "B")));
+        when(configurationService.getConfiguration(1L)).thenReturn(new GroupConfiguration(assignment, 2, List.of("A", "B")));
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.getDistribution(1L));
 
@@ -109,7 +112,7 @@ class ColdStartDistributionServiceTest {
     @DisplayName("getDistribution returns 400 when the unit has no students")
     void noStudents() {
         // The cold start unit has no active students (e.g. they were all removed)
-        when(enrollmentService.getStudents(1L)).thenReturn(List.of());
+        when(enrollmentService.getStudents(1L, "2026/27")).thenReturn(List.of());
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.getDistribution(1L));
 
