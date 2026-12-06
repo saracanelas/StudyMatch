@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * Ordered list of roles a student would like to take in the groups of one assignment
- * (the group configuration of a curricular unit). Position 0 is the favourite role.
+ * (the group configuration of a group assignment, issue #115). Position 0 is the favourite role.
  * Later this will be used to form the groups.
  */
 @Entity
@@ -61,7 +61,12 @@ public class RolePreference {
     public GroupConfiguration getGroupConfiguration() { return groupConfiguration; }
 
     /**
-     * Returns the id of the curricular unit, so the JSON shows which assignment this belongs to.
+     * Returns the id of the assignment, so the JSON shows which assignment this belongs to.
+     */
+    public Long getIdAssignment() { return groupConfiguration == null ? null : groupConfiguration.getIdAssignment(); }
+
+    /**
+     * Returns the id of the curricular unit of the assignment.
      */
     public Long getIdUnit() { return groupConfiguration == null ? null : groupConfiguration.getIdUnit(); }
 

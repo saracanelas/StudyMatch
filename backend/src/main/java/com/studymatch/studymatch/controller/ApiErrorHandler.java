@@ -16,7 +16,7 @@ import java.util.Map;
  */
 @RestControllerAdvice(assignableTypes = {GroupConfigurationController.class, RolePreferenceController.class,
         EnrollmentController.class, StudentController.class, RoleDistributionController.class, GroupController.class, QuizController.class,
-        ColdStartDistributionController.class})
+        ColdStartDistributionController.class, GroupAssignmentController.class})
 public class ApiErrorHandler {
 
     /**

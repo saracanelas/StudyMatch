@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class GroupControllerTest {
 
-    private static final String URL = "/api/units/1/groups";
+    private static final String URL = "/api/assignments/1/groups";
 
     private GroupService service;
     private MockMvc mockMvc;

@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class ColdStartDistributionControllerTest {
 
-    private static final String URL = "/api/units/1/cold-start-distribution";
+    private static final String URL = "/api/assignments/1/cold-start-distribution";
 
     private ColdStartDistributionService service;
     private MockMvc mockMvc;

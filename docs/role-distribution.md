@@ -23,7 +23,7 @@ This exists only to guarantee the distribution never breaks; it is not a support
 ### Endpoint
 
 ```
-GET /api/units/{idUnit}/role-distribution
+GET /api/assignments/{idAssignment}/role-distribution
 ```
 
 The distribution is **calculated on every request and is not saved**. It is deterministic: the same
@@ -216,10 +216,10 @@ final result:
 
 | Endpoint | Who | What it does |
 |---|---|---|
-| `POST /api/units/{idUnit}/groups` | teacher | runs the distribution with the current data and saves its groups (201); 409 if they were already saved |
-| `GET /api/units/{idUnit}/groups` | teacher, administrator | the saved groups with the members, their roles and averages; `groups` is empty while nothing is saved |
-| `DELETE /api/units/{idUnit}/groups` | administrator | deletes the saved groups (204), so they can be formed again |
-| `GET /api/units/{idUnit}/groups/students/{studentNumber}` | student | the student's group number and colleagues (number and name only); 404 while the groups are not formed, 403 if the student is not in the unit |
+| `POST /api/assignments/{idAssignment}/groups` | teacher | runs the distribution with the current data and saves its groups (201); 409 if they were already saved |
+| `GET /api/assignments/{idAssignment}/groups` | teacher, administrator | the saved groups with the members, their roles and averages; `groups` is empty while nothing is saved |
+| `DELETE /api/assignments/{idAssignment}/groups` | teacher of the unit, administrator | deletes the saved groups (204), so they can be formed again |
+| `GET /api/assignments/{idAssignment}/groups/students/{studentNumber}` | student | the student's group number and colleagues (number and name only); 404 while the groups are not formed, 403 if the student is not in the unit |
 
 They are stored in `unit_groups` (one row per group, with the group average when it was saved) and
 `student_groups` (one row per member, with the role, the preference rank and the student's average when

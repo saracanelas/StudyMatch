@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { createEnrollment, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
+import { activateTeacher, createEnrollment, deactivateTeacher, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
 import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
 import AdminFormPage from "./pages/AdminFormPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
 import AdminsPage from "./pages/AdminsPage";
+import AssignmentsPage from "./pages/AssignmentsPage";
 import CatalogPage from "./pages/CatalogPage";
 import CourseFormPage from "./pages/CourseFormPage";
 import GroupConfigurationPage from "./pages/GroupConfigurationPage";
@@ -26,8 +27,10 @@ import StudentImportPage from "./pages/StudentImportPage";
  */
 export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChange }) {
     // Open page in the sidebar: "overview" (Visão geral, the home page), "catalog" (Cursos e UCs), "students",
-    // "teachers", "unitStudents", "groups", "savedGroups" or "admins"
+    // "teachers", "unitStudents", "assignments", "groups", "savedGroups" or "admins"
     const [section, setSection] = useState("overview");
+    // The assignment last opened from "Trabalhos", as { unitId, assignmentId }: the group pages open with it chosen
+    const [assignmentSelection, setAssignmentSelection] = useState(null);
     // Open form: null, or { type: "course" | "unit" | "student" | "teacher" | "admin", id } (id is null when creating)
     const [form, setForm] = useState(null);
 
@@ -95,6 +98,57 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
 
     const handleUnenroll = (enrollment) =>
         changeEnrollments(() => unenrollStudent(enrollment.id), "Inscrição anulada.");
+
+    // ---------- Teachers: activate / deactivate ----------
+
+    /**
+     * Asks for confirmation (saying which units the teacher loses), deactivates the teacher and confirms it
+     * afterwards. The units are removed from the teacher and must be associated with another one.
+     */
+    async function handleDeactivateTeacher(teacher) {
+        const unitCodes = teacher.unitIds
+            .map((id) => data.units.find((unit) => unit.id === id)?.code)
+            .filter(Boolean)
+            .join(", ");
+        const unitsWarning = unitCodes
+            ? `As UCs ${unitCodes} deixam de lhe estar atribuídas e terão de ser associadas a outro docente. `
+            : "";
+        const confirmed = window.confirm(
+            `Tem a certeza que pretende desativar o docente ${teacher.name}?\n\n` +
+                "Deixa de conseguir iniciar sessão e, se tiver uma sessão aberta, perde o acesso. " +
+                unitsWarning +
+                "Pode voltar a ativá-lo mais tarde, mas fica sem UCs."
+        );
+        if (!confirmed) return;
+        try {
+            await deactivateTeacher(teacher.id);
+            showToast(
+                "success",
+                unitCodes
+                    ? `Docente ${teacher.name} desativado. Já não consegue aceder ao sistema; associe as UCs ${unitCodes} a outro docente.`
+                    : `Docente ${teacher.name} desativado. Já não consegue aceder ao sistema.`
+            );
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
+
+    /** Asks for confirmation and activates the teacher again, who comes back with no units. */
+    async function handleActivateTeacher(teacher) {
+        const confirmed = window.confirm(
+            `Ativar o docente ${teacher.name}? Volta a conseguir iniciar sessão, mas sem UCs atribuídas. ` +
+                "Pode atribuir-lhas depois em \"Editar\"."
+        );
+        if (!confirmed) return;
+        try {
+            await activateTeacher(teacher.id);
+            showToast("success", `Docente ${teacher.name} ativado, sem UCs. Pode atribuir-lhas em "Editar".`);
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
 
     // ---------- Administrators ----------
 
@@ -265,13 +319,26 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                             lastUpdated={lastUpdated}
                             onNewTeacher={() => setForm({ type: "teacher", id: null })}
                             onEditTeacher={(id) => setForm({ type: "teacher", id })}
+                            onDeactivateTeacher={handleDeactivateTeacher}
+                            onActivateTeacher={handleActivateTeacher}
                         />
                     ) : section === "unitStudents" ? (
                         <UnitStudentsPage units={units} students={students} onNotify={showToast} />
+                    ) : section === "assignments" ? (
+                        <AssignmentsPage
+                            units={units}
+                            onNotify={showToast}
+                            isAdmin
+                            initialUnitId={assignmentSelection?.unitId}
+                            onOpen={(assignment, target) => {
+                                setAssignmentSelection({ unitId: assignment.idUnit, assignmentId: assignment.idAssignment });
+                                setSection(target);
+                            }}
+                        />
                     ) : section === "groups" ? (
-                        <GroupConfigurationPage units={units} onNotify={showToast} isAdmin />
+                        <GroupConfigurationPage units={units} onNotify={showToast} isAdmin initialSelection={assignmentSelection} />
                     ) : section === "savedGroups" ? (
-                        <SavedGroupsPage units={units} onNotify={showToast} isAdmin />
+                        <SavedGroupsPage units={units} onNotify={showToast} isAdmin initialSelection={assignmentSelection} />
                     ) : (
                         <StudentsPage
                             students={students}
