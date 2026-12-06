@@ -302,7 +302,8 @@ class StudentServiceTest {
                 () -> service.importStudents(new StudentImportRequest("curta",
                         List.of(importRow(2, "A1", "a1@x.pt", 1L))))).getStatusCode());
 
-        when(studentRepository.findByNumberStudent("A1")).thenReturn(new Student());
+        when(studentRepository.findByNumberStudent("A1"))
+                .thenReturn(new Student(5L, "A1", "Outro Aluno", "outro@x.pt", 2024));
         InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
                 () -> service.importStudents(new StudentImportRequest(PASSWORD,
                         List.of(importRow(2, "A1", "a1@x.pt", 1L)))));
