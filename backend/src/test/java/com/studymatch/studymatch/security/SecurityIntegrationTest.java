@@ -272,6 +272,61 @@ class SecurityIntegrationTest {
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
     }
 
+    //Creating administrators (issue #107)
+
+    @Test
+    @DisplayName("Um docente ou um estudante recebe 403 ao criar um administrador ou ao listá-los")
+    void onlyAdminManagesAdmins() throws Exception {
+        // A valid body, so a refusal can only come from the security rule on /api/admin/**
+        String body = "{\"nameAdmin\":\"Intruso\",\"emailAdmin\":\"intruso107@studymatch.pt\","
+                + "\"passwordAdmin\":\"Passwordteste123\"}";
+
+        // Teacher and student: refused both when creating and when listing
+        for (AuthResult user : List.of(TEACHER, STUDENT)) {
+            mockMvc.perform(post("/api/admin").with(as(user)).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/admin").with(as(user))).andExpect(status().isForbidden());
+        }
+        // No administrator was created with that e-mail
+        assertThat(adminRepository.findByEmailAdmin("intruso107@studymatch.pt")).isNull();
+    }
+
+    @Test
+    @DisplayName("Um administrador criado pelo admin inicia sessão e entra como administrador")
+    void createdAdminCanLogIn() throws Exception {
+        // The admin creates a new administrator; the e-mail is typed with capitals and is stored in lower case
+        mockMvc.perform(post("/api/admin").with(as(ADMIN)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Nova Admin\",\"emailAdmin\":\"Nova.Admin107@StudyMatch.pt\","
+                                + "\"passwordAdmin\":\"Passwordteste123\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.emailAdmin").value("nova.admin107@studymatch.pt"));
+
+        // The new administrator logs in with the e-mail and the password chosen by the admin, and gets the ADMIN role
+        MvcResult login = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nova.admin107@studymatch.pt\",\"password\":\"Passwordteste123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andReturn();
+
+        // With that session the administration endpoints answer (the panel loads its data from them)
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+        mockMvc.perform(get("/api/admin").session(session)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("O admin não consegue criar um administrador com o email de um docente (409)")
+    void adminWithTeacherEmailIsRefused() throws Exception {
+        // A teacher already uses this e-mail
+        teacherRepository.save(new Teacher(null, "Docente 107", "docente107@studymatch.pt"));
+
+        // Creating an administrator with it is refused, with the Portuguese message
+        mockMvc.perform(post("/api/admin").with(as(ADMIN)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Outra\",\"emailAdmin\":\"docente107@studymatch.pt\","
+                                + "\"passwordAdmin\":\"Passwordteste123\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Já existe um docente com o email docente107@studymatch.pt"));
+    }
+
     //Login -> session -> logout
 
     @Test
