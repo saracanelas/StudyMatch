@@ -250,6 +250,30 @@ export async function createAdmin(admin) {
     return adminFromApi(createdAdmin);
 }
 
+/**
+ * Saves the name, the e-mail and, when `password` is filled in, the password of an administrator. Without a password
+ * the current one is kept. Same errors as creating (400 / 409), plus 404 if the admin no longer exists.
+ */
+export async function updateAdmin(id, admin) {
+    const updatedAdmin = await sendRequest(`/admin/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+            nameAdmin: admin.name,
+            emailAdmin: admin.email,
+            ...(admin.password ? { passwordAdmin: admin.password } : {}),
+        }),
+    });
+    return adminFromApi(updatedAdmin);
+}
+
+/**
+ * Deletes an administrator, who can no longer log in. The server refuses (409) the logged-in admin's own account
+ * and the last administrator.
+ */
+export async function deleteAdmin(id) {
+    await sendRequest(`/admin/${id}`, { method: "DELETE" });
+}
+
 // ---------- Teachers ----------
 
 /** Returns every teacher. */

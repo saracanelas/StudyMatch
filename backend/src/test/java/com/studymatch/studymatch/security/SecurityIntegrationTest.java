@@ -25,10 +25,13 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -365,6 +368,170 @@ class SecurityIntegrationTest {
                                 + "\"passwordAdmin\":\"Passwordteste123\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Já existe um docente com o email docente107@studymatch.pt"));
+    }
+
+    // Editing and deleting administrators (issue #112)
+
+    /** Saves an administrator with the password "Passwordteste123" and returns them as they are in the session. */
+    private AuthResult savedAdmin(String name, String email) {
+        Admin admin = adminRepository.save(new Admin(null, name, email,
+                new BCryptPasswordEncoder().encode("Passwordteste123")));
+        return new AuthResult(UserRole.ADMIN, admin.getIdAdmin(), name, email);
+    }
+
+    /** Status of a login with the given e-mail and password. */
+    private int loginStatus(String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    @DisplayName("Um docente ou estudante recebe 403 ao editar e ao eliminar administradores")
+    void onlyAdminEditsAndDeletesAdmins() throws Exception {
+        AuthResult target = savedAdmin("Alvo 112", "alvo112@studymatch.pt");
+        // A valid body, so a refusal can only come from the security rule on /api/admin/**
+        String body = "{\"nameAdmin\":\"Mudado\",\"emailAdmin\":\"mudado112@studymatch.pt\"}";
+
+        // Teacher and student: refused on both endpoints
+        for (AuthResult user : List.of(TEACHER, STUDENT)) {
+            mockMvc.perform(put("/api/admin/" + target.id()).with(as(user))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(delete("/api/admin/" + target.id()).with(as(user)))
+                    .andExpect(status().isForbidden());
+        }
+        // The administrator is still there, unchanged
+        assertThat(adminRepository.findById(target.id())).get()
+                .extracting(Admin::getEmailAdmin).isEqualTo("alvo112@studymatch.pt");
+    }
+
+    @Test
+    @DisplayName("O admin edita outro administrador, que passa a entrar com o email e a palavra-passe novos")
+    void editedAdminLogsInWithNewData() throws Exception {
+        AuthResult editor = savedAdmin("Editor 112", "editor112@studymatch.pt");
+        AuthResult edited = savedAdmin("Editado 112", "editado112@studymatch.pt");
+
+        // The editor changes the name, the e-mail (typed with capitals) and the password of the other admin
+        mockMvc.perform(put("/api/admin/" + edited.id()).with(as(editor)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Editado Novo\",\"emailAdmin\":\"Novo.Editado112@StudyMatch.pt\","
+                                + "\"passwordAdmin\":\"NovaPassword456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nameAdmin").value("Editado Novo"))
+                .andExpect(jsonPath("$.emailAdmin").value("novo.editado112@studymatch.pt"));
+
+        // The old e-mail and the old password no longer work; the new ones do
+        assertThat(loginStatus("editado112@studymatch.pt", "Passwordteste123")).isEqualTo(401);
+        assertThat(loginStatus("novo.editado112@studymatch.pt", "Passwordteste123")).isEqualTo(401);
+        assertThat(loginStatus("novo.editado112@studymatch.pt", "NovaPassword456")).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Editar um administrador sem palavra-passe mantém a atual")
+    void editingWithoutPasswordKeepsIt() throws Exception {
+        AuthResult editor = savedAdmin("Editor 112b", "editor112b@studymatch.pt");
+        AuthResult edited = savedAdmin("Editado 112b", "editado112b@studymatch.pt");
+
+        // Only the name changes; the body has no password
+        mockMvc.perform(put("/api/admin/" + edited.id()).with(as(editor)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Outro Nome\",\"emailAdmin\":\"editado112b@studymatch.pt\"}"))
+                .andExpect(status().isOk());
+
+        // The admin still logs in with the old password
+        assertThat(loginStatus("editado112b@studymatch.pt", "Passwordteste123")).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Mudar o email de um administrador para o de um docente devolve 409")
+    void editedAdminWithTeacherEmailIsRefused() throws Exception {
+        AuthResult editor = savedAdmin("Editor 112c", "editor112c@studymatch.pt");
+        AuthResult edited = savedAdmin("Editado 112c", "editado112c@studymatch.pt");
+        // A teacher already uses this e-mail
+        teacherRepository.save(new Teacher(null, "Docente 112", "docente112@studymatch.pt"));
+
+        mockMvc.perform(put("/api/admin/" + edited.id()).with(as(editor)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Editado\",\"emailAdmin\":\"docente112@studymatch.pt\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Já existe um docente com o email docente112@studymatch.pt"));
+
+        // The administrator keeps the old e-mail
+        assertThat(adminRepository.findById(edited.id())).get()
+                .extracting(Admin::getEmailAdmin).isEqualTo("editado112c@studymatch.pt");
+    }
+
+    @Test
+    @DisplayName("Um admin que edita os próprios dados continua com sessão, já com o nome e o email novos")
+    void editingOwnDataUpdatesSession() throws Exception {
+        AuthResult self = savedAdmin("Própria 112", "propria112@studymatch.pt");
+        // A real login, so the session is the one the browser would have
+        MvcResult login = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"propria112@studymatch.pt\",\"password\":\"Passwordteste123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+
+        // The admin changes their own name and e-mail
+        mockMvc.perform(put("/api/admin/" + self.id()).session(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Própria Nova\",\"emailAdmin\":\"propria.nova112@studymatch.pt\"}"))
+                .andExpect(status().isOk());
+
+        // The session now has the new data, the same id and still the ADMIN role
+        SecurityContext context = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(context.getAuthentication().getPrincipal()).isEqualTo(
+                new AuthResult(UserRole.ADMIN, self.id(), "Própria Nova", "propria.nova112@studymatch.pt"));
+        // And it keeps working: the panel loads without logging in again
+        mockMvc.perform(get("/api/admin").session(session)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("O admin elimina outro administrador, que deixa de conseguir iniciar sessão")
+    void deletedAdminCannotLogIn() throws Exception {
+        AuthResult deleter = savedAdmin("Quem Elimina 112", "elimina112@studymatch.pt");
+        AuthResult deleted = savedAdmin("Eliminado 112", "eliminado112@studymatch.pt");
+        // Before: the admin to delete logs in
+        assertThat(loginStatus("eliminado112@studymatch.pt", "Passwordteste123")).isEqualTo(200);
+
+        mockMvc.perform(delete("/api/admin/" + deleted.id()).with(as(deleter)))
+                .andExpect(status().isNoContent());
+
+        // After: the account is gone and the login is refused
+        assertThat(adminRepository.findById(deleted.id())).isEmpty();
+        assertThat(loginStatus("eliminado112@studymatch.pt", "Passwordteste123")).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("Um admin não pode eliminar a própria conta (409)")
+    void adminCannotDeleteOwnAccount() throws Exception {
+        AuthResult self = savedAdmin("Própria Conta 112", "propriaconta112@studymatch.pt");
+        // Another admin exists, so the refusal is not because of the last-admin rule
+        savedAdmin("Outro 112", "outro112@studymatch.pt");
+
+        mockMvc.perform(delete("/api/admin/" + self.id()).with(as(self)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error")
+                        .value("Não pode eliminar a sua própria conta. Tem de ser outro administrador a fazê-lo"));
+
+        // The account is still there
+        assertThat(adminRepository.findById(self.id())).isPresent();
+    }
+
+    @Test
+    @Transactional // rolled back at the end, so the other tests keep their administrators
+    @DisplayName("Não é possível eliminar o último administrador (409)")
+    void lastAdminCannotBeDeleted() throws Exception {
+        // Only one administrator is left in the database
+        adminRepository.deleteAll();
+        AuthResult last = savedAdmin("Último 112", "ultimo112@studymatch.pt");
+        // A session of an admin that was already deleted (not the same account, so only the last-admin rule applies)
+        AuthResult formerAdmin = new AuthResult(UserRole.ADMIN, last.id() + 1000, "Antigo", "antigo112@studymatch.pt");
+
+        mockMvc.perform(delete("/api/admin/" + last.id()).with(as(formerAdmin)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Não é possível eliminar o último administrador"));
+
+        // The platform keeps its administrator
+        assertThat(adminRepository.count()).isEqualTo(1);
     }
 
     //Login -> session -> logout

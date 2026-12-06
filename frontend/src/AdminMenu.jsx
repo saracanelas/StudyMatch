@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createEnrollment, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
+import { createEnrollment, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
 import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
@@ -21,8 +21,9 @@ import UnitFormPage from "./pages/UnitFormPage";
 /**
  * Administrator area. Loads the catalogue (courses, units), the students and their enrollments,
  * shows the overview pages inside the sidebar layout and opens the create / edit forms as full pages.
+ * `adminId` is the logged-in admin; `onOwnDataChange` receives their new data when they edit themselves.
  */
-export default function AdminMenu({ adminEmail, onLogout }) {
+export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChange }) {
     // Open page in the sidebar: "overview" (Visão geral, the home page), "catalog" (Cursos e UCs), "students",
     // "teachers", "unitStudents", "groups", "savedGroups" or "admins"
     const [section, setSection] = useState("overview");
@@ -94,6 +95,21 @@ export default function AdminMenu({ adminEmail, onLogout }) {
     const handleUnenroll = (enrollment) =>
         changeEnrollments(() => unenrollStudent(enrollment.id), "Inscrição anulada.");
 
+    // ---------- Administrators ----------
+
+    /** Asks for confirmation and deletes an administrator; the server's message is shown if it refuses (409). */
+    async function handleDeleteAdmin(admin) {
+        if (!window.confirm(`Eliminar o administrador ${admin.name}? Esta pessoa deixa de ter acesso ao StudyMatch.`)) return;
+        try {
+            await deleteAdmin(admin.id);
+            showToast("success", "Administrador eliminado.");
+        } catch (error) {
+            showToast("error", error.message);
+        }
+        // Reloads also after an error: the list may be out of date (e.g. another admin deleted someone meanwhile)
+        await reload();
+    }
+
     const handleLoadError = useCallback((error) => showToast("error", error.message), [showToast]);
 
     // ---------- Forms (full pages, without the sidebar) ----------
@@ -158,10 +174,20 @@ export default function AdminMenu({ adminEmail, onLogout }) {
     } else if (form?.type === "admin") {
         formPage = (
             <AdminFormPage
+                key={form.id ?? "new"}
+                admin={admins.find((admin) => admin.id === form.id)}
                 onCancel={() => setForm(null)}
-                onSaved={async () => {
+                onSaved={async (saved, isEditing) => {
                     setSection("admins");
-                    await afterSave("Administrador criado. Já pode iniciar sessão com o email e a palavra-passe definidos.");
+                    const isSelf = isEditing && String(saved.id) === String(adminId);
+                    if (isSelf) onOwnDataChange(saved); // the panel shows the new name and e-mail at once
+                    await afterSave(
+                        isSelf
+                            ? "Os seus dados foram atualizados."
+                            : isEditing
+                              ? "Administrador atualizado."
+                              : "Administrador criado. Já pode iniciar sessão com o email e a palavra-passe definidos."
+                    );
                 }}
             />
         );
@@ -211,10 +237,12 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                     ) : section === "admins" ? (
                         <AdminsPage
                             admins={admins}
-                            currentEmail={adminEmail}
+                            currentId={adminId}
                             isLoading={isLoading}
                             loadError={loadError}
                             onNewAdmin={() => setForm({ type: "admin", id: null })}
+                            onEditAdmin={(id) => setForm({ type: "admin", id })}
+                            onDeleteAdmin={handleDeleteAdmin}
                         />
                     ) : section === "teachers" ? (
                         <TeachersPage
