@@ -3,6 +3,7 @@ import { getEnrollmentsOfUnit } from "../api";
 import { Button, CodeBadge, CountPill, ErrorBanner, SearchInput } from "../components/ui";
 import { cx } from "../components/cx";
 import { formatGrade, initials, matchesQuery } from "../components/format";
+import { academicYearOf } from "../components/assignments";
 import { ActivationPill, EditPill, Pagination, StatCard, StatusPill } from "../components/widgets";
 import {
     BookIcon,
@@ -324,17 +325,27 @@ function StudentPanel({
         units.map((unit) => [unit.id, unit])
     );
 
+    // New enrollments are in the current academic year: a unit taken in an earlier year can be taken again
+    const currentYear = academicYearOf();
     const enrolledUnitIds = new Set(
-        enrollments.map((enrollment) => enrollment.unitId)
+        enrollments
+            .filter((enrollment) => enrollment.academicYear === currentYear)
+            .map((enrollment) => enrollment.unitId)
+    );
+
+    // Newest academic year first, so a repeated unit shows its latest enrollment on top
+    const sortedEnrollments = [...enrollments].sort((a, b) =>
+        (b.academicYear ?? "").localeCompare(a.academicYear ?? "")
     );
 
     const graded = enrollments.filter(
         (enrollment) => enrollment.grade !== null
     );
 
-    const totalEcts = graded.reduce(
-        (sum, enrollment) =>
-            sum + (unitsById.get(enrollment.unitId)?.ects ?? 0),
+    // A unit graded in more than one year counts once (with its best grade, as in the average)
+    const gradedUnitIds = [...new Set(graded.map((enrollment) => enrollment.unitId))];
+    const totalEcts = gradedUnitIds.reduce(
+        (sum, unitId) => sum + (unitsById.get(unitId)?.ects ?? 0),
         0
     );
 
@@ -415,8 +426,8 @@ function StudentPanel({
                             label="Média (ponderada por ECTS)"
                             value={formatGrade(student.gradeAverage)}
                             hint={
-                                graded.length
-                                    ? `${graded.length} UC${graded.length === 1 ? "" : "s"} · ${totalEcts} ECTS`
+                                gradedUnitIds.length
+                                    ? `${gradedUnitIds.length} UC${gradedUnitIds.length === 1 ? "" : "s"} · ${totalEcts} ECTS`
                                     : "Sem notas registadas"
                             }
                         />
@@ -442,9 +453,13 @@ function StudentPanel({
                         </span>
                     </div>
 
+                    <p className="mt-1 text-[11px] text-muted">
+                        Uma UC feita em mais de um ano letivo aparece uma vez por ano; para a média conta a melhor nota.
+                    </p>
+
                     {enrollments.length > 0 ? (
                         <ul className="mt-2">
-                            {enrollments.map((enrollment) => {
+                            {sortedEnrollments.map((enrollment) => {
                                 const unit = unitsById.get(enrollment.unitId);
 
                                 return (
@@ -463,6 +478,7 @@ function StudentPanel({
 
                                             <p className="mt-0.5 text-[11px] text-muted">
                                                 {unit?.code} · {unit?.ects} ECTS
+                                                {enrollment.academicYear && ` · ${enrollment.academicYear}`}
                                             </p>
                                         </div>
 
@@ -567,10 +583,14 @@ function UnitPanel({
 
     const isLoading = loaded.key !== requestKey;
 
-    const enrollments = [...loaded.enrollments].sort(
-        (a, b) =>
-            a.student.name.localeCompare(b.student.name, "pt")
-    );
+    // Only the current academic year: earlier years of a student are shown in the student's panel
+    const currentYear = academicYearOf();
+    const enrollments = loaded.enrollments
+        .filter((enrollment) => enrollment.academicYear === currentYear)
+        .sort(
+            (a, b) =>
+                a.student.name.localeCompare(b.student.name, "pt")
+        );
 
     const enrolledIds = new Set(
         enrollments.map((enrollment) => enrollment.studentId)
@@ -631,7 +651,7 @@ function UnitPanel({
             <div className="px-4 pt-4">
                 <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold">
-                        Estudantes inscritos
+                        Estudantes inscritos em {currentYear}
                     </h3>
 
                     <span className="text-[11px] text-muted">
@@ -678,7 +698,7 @@ function UnitPanel({
                     </ul>
                 ) : (
                     <p className="py-8 text-center text-sm text-muted">
-                        Ainda não há estudantes inscritos nesta UC.
+                        Ainda não há estudantes inscritos nesta UC em {currentYear}.
                     </p>
                 )}
             </div>
@@ -763,10 +783,12 @@ export default function StudentsPage({
         return map;
     }, [enrollments]);
 
+    // Students enrolled in each unit this academic year (the same as the unit's panel shows)
     const enrolledCountByUnit = useMemo(() => {
         const map = new Map();
+        const currentYear = academicYearOf();
 
-        enrollments.forEach((enrollment) =>
+        enrollments.filter((enrollment) => enrollment.academicYear === currentYear).forEach((enrollment) =>
             map.set(
                 enrollment.unitId,
                 (map.get(enrollment.unitId) ?? 0) + 1
@@ -957,7 +979,7 @@ export default function StudentsPage({
                         ponderada pelos ECTS.
                     </p>
                 </div>
-                 <div className="flex gap-2.5">
+                <div className="flex gap-2.5">
                     <Button onClick={onImportStudents}>Importar CSV</Button>
                     <Button variant="primary" onClick={onNewStudent}>
                         <PlusIcon size={16} />

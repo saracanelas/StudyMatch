@@ -53,7 +53,11 @@ export default function MyUnitsPage({ studentNumber }) {
                         <Metric label="Média (ponderada por ECTS)" value={formatGrade(data.gradeAverage)} />
                     </div>
 
-                    <SectionTitle title="UCs e notas" aside="Só leitura" />
+                    <SectionTitle
+                        title="UCs e notas"
+                        aside="Só leitura"
+                        description="Se fizeste uma UC em mais de um ano letivo, conta a melhor nota, e é essa que aparece aqui."
+                    />
 
                     {units.length === 0 ? (
                         <Notice icon={InfoIcon}>Ainda não estás inscrito em nenhuma UC.</Notice>
@@ -70,6 +74,7 @@ export default function MyUnitsPage({ studentNumber }) {
                                             <p className="truncate text-[13px] font-medium">{unit.nameUnit}</p>
                                             <p className="mt-0.5 text-[11px] text-muted">
                                                 {unit.codeUnit} · {unit.ects} ECTS
+                                                {unit.academicYear && ` · ${unit.academicYear}`}
                                             </p>
                                         </div>
                                         <span
