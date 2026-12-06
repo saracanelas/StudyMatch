@@ -115,13 +115,17 @@ async function sendRequest(path, options) {
 
     if (!response.ok) {
         let errorMessage = `Erro ${response.status} ao contactar o servidor`;
+        let lineErrors;
         try {
             const body = await response.json();
             errorMessage = body.message || body.error || errorMessage;
+            lineErrors = body.errors; // only the import endpoint sends it: [{ line, message }]
         } catch {
             // the error response had no JSON body; keep the generic message
         }
-        throw new Error(errorMessage);
+        const error = new Error(errorMessage);
+        if (lineErrors) error.lineErrors = lineErrors;
+        throw error;
     }
     return response.status === 204 ? null : response.json();
 }
@@ -221,6 +225,21 @@ export async function createStudent(student) {
         body: JSON.stringify(studentToApi(student)),
     });
     return studentFromApi(createdStudent);
+}
+
+/**
+ * Creates all the students of the list in one request (all or nothing) and returns how many were created.
+ * When a line is invalid the error has `lineErrors`: [{ line, message }] and nothing was created.
+ */
+export async function importStudents(students, password) {
+    const result = await sendRequest("/students/import", {
+        method: "POST",
+        body: JSON.stringify({
+            password,
+            students: students.map((student) => ({ line: student.line, student: studentToApi(student) })),
+        }),
+    });
+    return result.created;
 }
 
 /** Saves the data of a student and returns the updated student. */
