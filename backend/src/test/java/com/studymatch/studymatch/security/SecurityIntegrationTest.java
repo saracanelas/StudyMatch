@@ -1205,6 +1205,35 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    @DisplayName("O admin não recebe a média nem o perfil de um estudante inativo; voltam quando é reativado")
+    void inactiveStudentAverageAndProfileAreHidden() throws Exception {
+        // A student with average 16, then deactivated
+        Student student = savedStudent("ATIVA008", "aluno.media@studymatch.pt");
+        student.setGradeAverage(16.0);
+        student = studentRepository.save(student);
+        String inList = "$[?(@.numberStudent == 'ATIVA008')].gradeAverage";
+        String profile = "/api/students/" + student.getIdStudent() + "/profile";
+        mockMvc.perform(patch("/api/students/" + student.getIdStudent() + "/deactivate").with(as(ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gradeAverage").value(org.hamcrest.Matchers.nullValue()));
+
+        // In the list of students the average comes as null, and the profile is refused with 409
+        mockMvc.perform(get("/api/students").with(as(ADMIN)))
+                .andExpect(jsonPath(inList).value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
+        mockMvc.perform(get(profile).with(as(ADMIN))).andExpect(status().isConflict());
+        // The average is still saved
+        assertThat(studentRepository.findById(student.getIdStudent()).orElseThrow().getGradeAverage()).isEqualTo(16.0);
+
+        // Reactivated: the average and the profile are visible again
+        mockMvc.perform(patch("/api/students/" + student.getIdStudent() + "/activate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/students").with(as(ADMIN))).andExpect(jsonPath(inList).value(16.0));
+        mockMvc.perform(get(profile).with(as(ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gradeAverage").value(16.0));
+    }
+
+    @Test
     @DisplayName("POST /api/students/import: só o admin; com uma linha inválida devolve 400 e não cria ninguém")
     void importStudentsIsAdminOnlyAndAllOrNothing() throws Exception {
         String body = """
