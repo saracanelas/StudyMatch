@@ -44,6 +44,11 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/logout").permitAll()
 
+                // Grades: only the teacher of the unit can register or change them (checked with @PreAuthorize).
+                // The administrator can see grades but not edit them, so this rule must come before the ADMIN one.
+                .requestMatchers(HttpMethod.PUT, "/api/enrollments/*/grade").hasRole(TEACHER)
+
+
                 // ADMIN only 
                 .requestMatchers("/api/admin/**", "/api/courses/**", "/api/enrollments/**").hasRole(ADMIN)
 
@@ -55,6 +60,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/units/*/roles").hasAnyRole(ADMIN, TEACHER, STUDENT)
                 .requestMatchers(HttpMethod.GET, "/api/units/*/students").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/units/*/students/**").hasRole(ADMIN)
+                // Enrolled students with their grades: ADMIN reads all; teachers only in the units they teach
+                // (checked with @PreAuthorize)
+                .requestMatchers(HttpMethod.GET, "/api/units/*/enrollments").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/units/*/enrollments").hasRole(ADMIN)
                 .requestMatchers("/api/units/*/role-distribution").hasRole(ADMIN)
                 // Cold start preview: teachers only for the units they teach (checked with @PreAuthorize)
@@ -76,7 +84,7 @@ public class SecurityConfig {
 
                 // Student area (also checked with @PreAuthorize: students can only access their own data)
                 .requestMatchers("/api/units/*/role-preferences/*").hasRole(STUDENT)
-                .requestMatchers("/api/students/*/units", "/api/students/*/quiz",
+                .requestMatchers("/api/students/*/units", "/api/students/*/quiz","/api/students/*/grades",
                                  "/api/students/*/notifications/**").hasRole(STUDENT)
 
                 // Student management 

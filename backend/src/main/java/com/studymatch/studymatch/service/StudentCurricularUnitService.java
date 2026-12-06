@@ -6,6 +6,7 @@ import com.studymatch.studymatch.model.StudentCurricularUnit;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
+import com.studymatch.studymatch.dto.StudentGradesResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,6 +82,30 @@ public class StudentCurricularUnitService {
                     student.getNameStudent() + " já está inscrito(a) em " + unit.getNameUnit());
         }
         return enrollmentRepository.save(new StudentCurricularUnit(student, unit));
+    }
+
+    /**
+     * Returns the units a student is enrolled in, with their grade in each one, and their grade average.
+     * The student is identified by the student number; 404 if there is no such student.
+     */
+    @Transactional(readOnly = true)
+    public StudentGradesResponse getGradesOfStudentNumber(String studentNumber) {
+        Student student = studentRepository.findByNumberStudent(studentNumber);
+        if (student == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Estudante " + studentNumber + " não encontrado");
+        }
+        List<StudentGradesResponse.UnitGrade> units = enrollmentRepository.findByStudent_IdStudent(student.getIdStudent())
+                .stream()
+                .map(enrollment -> new StudentGradesResponse.UnitGrade(
+                        enrollment.getCurricularUnit().getIdUnit(),
+                        enrollment.getCurricularUnit().getCodeUnit(),
+                        enrollment.getCurricularUnit().getNameUnit(),
+                        enrollment.getCurricularUnit().getEcts(),
+                        enrollment.getCuGrade()))
+                .sorted(java.util.Comparator.comparing(StudentGradesResponse.UnitGrade::nameUnit,
+                        String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        return new StudentGradesResponse(student.getGradeAverage(), units);
     }
 
     /**

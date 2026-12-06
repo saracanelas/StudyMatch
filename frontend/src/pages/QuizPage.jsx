@@ -91,7 +91,7 @@ export default function QuizPage({ studentNumber, onNotify }) {
             const saved = await submitQuiz(studentNumber, roles);
             setResult(saved);
             setStep("result");
-            onNotify("success", "Quiz submetido. O seu perfil inicial foi guardado.");
+            onNotify("success", "Quiz submetido. O teu perfil inicial foi guardado.");
         } catch (err) {
             setError(err.message);
         } finally {
@@ -103,7 +103,7 @@ export default function QuizPage({ studentNumber, onNotify }) {
         <div className="mx-auto max-w-[860px]">
             <PageHeader
                 title="Quiz inicial"
-                description="Responda ao quiz para descobrir o seu perfil de trabalho em grupo."
+                description="Responde ao quiz para descobrir o teu perfil de trabalho em grupo."
             />
 
             <div className="mt-4">
@@ -157,12 +157,12 @@ function QuizIntro({ hasResult, onStart, onShowResult }) {
             <div>
                 <p className="text-[13px] font-medium text-brand">Antes de começar</p>
                 <h2 className="mt-1 text-2xl font-bold tracking-tight">
-                    Descubra o seu perfil de trabalho em grupo
+                    Descobre o teu perfil de trabalho em grupo
                 </h2>
             </div>
 
             <p className="text-[15px] leading-relaxed text-muted">
-                Vamos conhecer a sua forma de trabalhar em grupo com {QUESTION_COUNT} perguntas com cenários do dia a dia.
+                Vamos conhecer a tua forma de trabalhar em grupo com {QUESTION_COUNT} perguntas com cenários do dia a dia.
             </p>
 
             <ul className="grid gap-2 text-sm sm:grid-cols-3">
@@ -172,12 +172,12 @@ function QuizIntro({ hasResult, onStart, onShowResult }) {
                 <li className="rounded-lg bg-page px-4 py-3">
                     Cerca de <span className="font-semibold">5 minutos</span>
                 </li>
-                <li className="rounded-lg bg-page px-4 py-3">Pode voltar atrás</li>
+                <li className="rounded-lg bg-page px-4 py-3">Podes voltar atrás</li>
             </ul>
 
             <Notice>
-                O resultado é o seu <strong>perfil inicial</strong>: ajuda a formar grupos equilibrados enquanto não houver notas.
-                Quando tiver notas, o perfil passa a ter em conta o seu desempenho.
+                O resultado é o teu <strong>perfil inicial</strong>: ajuda a formar grupos equilibrados enquanto não houver notas.
+                Quando tiveres notas, o perfil passa a ter em conta o teu desempenho.
             </Notice>
 
             <div className="flex flex-wrap gap-2.5">
@@ -289,7 +289,7 @@ function QuizResult({ result, onRetake }) {
     return (
         <Card className="space-y-6 p-7">
             <div>
-                <p className="text-[13px] font-medium text-brand">O seu perfil inicial</p>
+                <p className="text-[13px] font-medium text-brand">O teu perfil inicial</p>
                 <h2 className="mt-1 text-2xl font-bold tracking-tight">{dominant.join(" / ")}</h2>
 
                 <div className="mt-2 space-y-1">
