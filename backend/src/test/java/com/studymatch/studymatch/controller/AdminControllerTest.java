@@ -4,6 +4,9 @@ import com.studymatch.studymatch.dto.AdminRequest;
 import com.studymatch.studymatch.dto.AdminResponse;
 import com.studymatch.studymatch.model.Admin;
 import com.studymatch.studymatch.repository.AdminRepository;
+import com.studymatch.studymatch.repository.StudentRepository;
+import com.studymatch.studymatch.repository.TeacherRepository;
+import com.studymatch.studymatch.service.AccountEmails;
 import com.studymatch.studymatch.service.AdminService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +40,16 @@ class AdminControllerTest {
     private MockMvc mockMvc;
 
     private static final String BODY =
-            "{\"nameAdmin\":\"Maria\",\"emailAdmin\":\"maria@studymatch.pt\",\"passwordAdmin\":\"secret\"}";
+            "{\"nameAdmin\":\"Maria\",\"emailAdmin\":\"maria@studymatch.pt\",\"passwordAdmin\":\"secret-password\"}";
+
+    /**
+     * The real service over a mocked admin repository; teachers and students have no accounts (empty mocks),
+     * so only the admin repository decides whether the e-mail is free.
+     */
+    private static AdminService realService(AdminRepository repository) {
+        return new AdminService(repository, new AccountEmails(repository,
+                Mockito.mock(TeacherRepository.class), Mockito.mock(StudentRepository.class)));
+    }
 
     @BeforeEach
     void setUp() {
@@ -65,6 +77,23 @@ class AdminControllerTest {
 
         mockMvc.perform(post("/api/admin").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("POST /api/admin sends the service's 409 and 400 messages as { error }, so the form can show them")
+    void createAdminErrorsHaveMessage() throws Exception {
+        // First call: the e-mail belongs to a teacher (409); second call: the password is too short (400)
+        when(adminService.createAdmin(any(AdminRequest.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Já existe um docente com o email maria@studymatch.pt"))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "A palavra-passe tem de ter pelo menos 8 caracteres"));
+
+        // Each status code is kept and the Portuguese message is in the body
+        mockMvc.perform(post("/api/admin").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Já existe um docente com o email maria@studymatch.pt"));
+        mockMvc.perform(post("/api/admin").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("A palavra-passe tem de ter pelo menos 8 caracteres"));
     }
 
     @Test
@@ -114,7 +143,7 @@ class AdminControllerTest {
         when(repository.save(any(Admin.class))).thenReturn(stored);
         when(repository.findAll()).thenReturn(List.of(stored));
         MockMvc realServiceMvc = MockMvcBuilders
-                .standaloneSetup(new AdminController(new AdminService(repository))).build();
+                .standaloneSetup(new AdminController(realService(repository))).build();
 
         realServiceMvc.perform(post("/api/admin").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated())
@@ -136,9 +165,9 @@ class AdminControllerTest {
         AdminRepository repository = Mockito.mock(AdminRepository.class);
         when(repository.save(any(Admin.class))).thenReturn(new Admin(7L, "Maria", "maria@studymatch.pt", "hash"));
         MockMvc realServiceMvc = MockMvcBuilders
-                .standaloneSetup(new AdminController(new AdminService(repository))).build();
+                .standaloneSetup(new AdminController(realService(repository))).build();
         String bodyWithId = "{\"idAdmin\":1,\"nameAdmin\":\"Maria\","
-                + "\"emailAdmin\":\"maria@studymatch.pt\",\"passwordAdmin\":\"secret\"}";
+                + "\"emailAdmin\":\"maria@studymatch.pt\",\"passwordAdmin\":\"secret-password\"}";
 
         realServiceMvc.perform(post("/api/admin").contentType(MediaType.APPLICATION_JSON).content(bodyWithId))
                 .andExpect(status().isCreated())

@@ -1,10 +1,14 @@
 package com.studymatch.studymatch.service;
 
 import com.studymatch.studymatch.dto.StudentRequest;
+import com.studymatch.studymatch.model.Admin;
 import com.studymatch.studymatch.model.Course;
 import com.studymatch.studymatch.model.Student;
+import com.studymatch.studymatch.model.Teacher;
+import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.CourseRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
+import com.studymatch.studymatch.repository.TeacherRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,9 @@ import static org.mockito.Mockito.*;
 
 class StudentServiceTest {
 
+    private AdminRepository adminRepository;
+    private TeacherRepository teacherRepository;
+
     private StudentRepository studentRepository;
     private CourseRepository courseRepository;
     private StudentService service;
@@ -31,7 +38,11 @@ class StudentServiceTest {
     void setUp() {
         studentRepository = Mockito.mock(StudentRepository.class);
         courseRepository = Mockito.mock(CourseRepository.class);
-        service = new StudentService(studentRepository, courseRepository);
+        adminRepository = Mockito.mock(AdminRepository.class);
+        teacherRepository = Mockito.mock(TeacherRepository.class);
+        // The real e-mail check, over the mocked repositories of the three kinds of account
+        service = new StudentService(studentRepository, courseRepository,
+                new AccountEmails(adminRepository, teacherRepository, studentRepository));
         when(studentRepository.save(any(Student.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -149,5 +160,26 @@ class StudentServiceTest {
                 () -> service.updateStudent(1L, request("2", "a@x.pt"))).getStatusCode());
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
                 () -> service.updateStudent(99L, request("3", "c@x.pt"))).getStatusCode());
+    }
+
+    @Test
+    @DisplayName("createStudent refuses an e-mail already used by an administrator or a teacher (409)")
+    void createWithEmailOfAnotherAccountType() {
+        // a@x.pt belongs to an administrator: login would always enter as the admin
+        when(adminRepository.findByEmailAdmin("a@x.pt")).thenReturn(new Admin(1L, "Admin", "a@x.pt", "hash"));
+        ResponseStatusException byAdmin = assertThrows(ResponseStatusException.class,
+                () -> service.createStudent(request("1", "a@x.pt")));
+        // 409 saying which kind of account already has the e-mail
+        assertEquals(HttpStatus.CONFLICT, byAdmin.getStatusCode());
+        assertEquals("Já existe um administrador com o email a@x.pt", byAdmin.getReason());
+
+        // b@x.pt belongs to a teacher
+        when(teacherRepository.findByEmailTeacher("b@x.pt")).thenReturn(new Teacher(3L, "Rui", "b@x.pt"));
+        ResponseStatusException byTeacher = assertThrows(ResponseStatusException.class,
+                () -> service.createStudent(request("2", "b@x.pt")));
+        assertEquals("Já existe um docente com o email b@x.pt", byTeacher.getReason());
+
+        // In neither case is the student saved
+        verify(studentRepository, never()).save(any());
     }
 }

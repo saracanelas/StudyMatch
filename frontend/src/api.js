@@ -61,6 +61,13 @@ const studentToApi = (student) => ({
     ...(student.password ? { password: student.password } : {}),
 });
 
+/** Administrator: { id, name, email }. The API never sends the password. */
+const adminFromApi = (admin) => ({
+    id: admin.idAdmin,
+    name: admin.nameAdmin,
+    email: admin.emailAdmin,
+});
+
 /** Teacher: { id, name, email, unitIds }. */
 const teacherFromApi = (teacher) => ({
     id: teacher.idTeacher,
@@ -209,6 +216,26 @@ export async function updateStudent(id, student) {
         body: JSON.stringify(studentToApi(student)),
     });
     return studentFromApi(updatedStudent);
+}
+
+// ---------- Administrators ----------
+
+/** Returns every administrator. */
+export async function getAllAdmins() {
+    const admins = await sendRequest("/admin");
+    return admins.map(adminFromApi);
+}
+
+/**
+ * Creates an administrator from the form data ({ name, email, password }). The server refuses a short password
+ * (400) and an e-mail already used by any account (409), with the message in Portuguese. Returns the new admin.
+ */
+export async function createAdmin(admin) {
+    const createdAdmin = await sendRequest("/admin", {
+        method: "POST",
+        body: JSON.stringify({ nameAdmin: admin.name, emailAdmin: admin.email, passwordAdmin: admin.password }),
+    });
+    return adminFromApi(createdAdmin);
 }
 
 // ---------- Teachers ----------

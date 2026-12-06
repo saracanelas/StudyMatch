@@ -18,14 +18,18 @@ public class StudentService {
 
     private final StudentRepository studentRepository;
     private final CourseRepository courseRepository;
+    private final AccountEmails accountEmails;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     /**
-     * Receives the repositories used to read and save students and to look up their course.
+     * Receives the repositories used to read and save students and to look up their course, and the check
+     * that keeps e-mails unique across every kind of account.
      */
-    public StudentService(StudentRepository studentRepository, CourseRepository courseRepository) {
+    public StudentService(StudentRepository studentRepository, CourseRepository courseRepository,
+                          AccountEmails accountEmails) {
         this.studentRepository = studentRepository;
         this.courseRepository = courseRepository;
+        this.accountEmails = accountEmails;
     }
 
     /**
@@ -80,16 +84,13 @@ public class StudentService {
      */
     private void copyFields(StudentRequest source, Student target, Long ownId) {
         String number = source.numberStudent().trim();
-        String email = source.emailStudent().trim().toLowerCase();
 
         Student sameNumber = studentRepository.findByNumberStudent(number);
         if (sameNumber != null && !sameNumber.getIdStudent().equals(ownId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe um estudante com o número " + number);
         }
-        Student sameEmail = studentRepository.findByEmailStudent(email);
-        if (sameEmail != null && !sameEmail.getIdStudent().equals(ownId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe um estudante com o email " + email);
-        }
+        // Unique across administrators, teachers and students (issue #107)
+        String email = accountEmails.checkAvailable(source.emailStudent(), AccountEmails.AccountType.STUDENT, ownId);
 
         target.setNumberStudent(number);
         target.setNameStudent(source.nameStudent().trim());

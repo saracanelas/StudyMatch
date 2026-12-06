@@ -10,6 +10,7 @@ import {
     GroupsIcon,
     LogoutIcon,
     ShareIcon,
+    SlidersIcon,
     TeacherIcon,
     UsersIcon,
 } from "./Icons";
@@ -27,6 +28,10 @@ const NAV_SECTIONS = [
             { label: "Grupos", icon: GroupsIcon, section: "groups" },
             { label: "Grupos formados", icon: BookIcon, section: "savedGroups" },
         ],
+    },
+    {
+        title: "Plataforma",
+        items: [{ label: "Administradores", icon: SlidersIcon, section: "admins" }],
     },
 ];
 
@@ -63,6 +68,7 @@ const SECTION_LABELS = {
     teachers: "Docentes",
     groups: "Configuração de grupos",
     savedGroups: "Grupos formados",
+    admins: "Administradores",
 };
 
 /**
