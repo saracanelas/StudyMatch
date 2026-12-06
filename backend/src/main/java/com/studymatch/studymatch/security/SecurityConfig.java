@@ -1,5 +1,6 @@
 package com.studymatch.studymatch.security;
 
+import com.studymatch.studymatch.service.StudentService;
 import com.studymatch.studymatch.service.TeacherService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +29,8 @@ public class SecurityConfig {
     private static final String STUDENT = "STUDENT";
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, TeacherService teacherService) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, TeacherService teacherService, StudentService studentService)
+            throws Exception {
         http
             // Cookie-based sessions with SameSite=Lax (see application.properties): no CSRF token
             .csrf(AbstractHttpConfigurer::disable)
@@ -48,11 +50,10 @@ public class SecurityConfig {
                 // The administrator can see grades but not edit them, so this rule must come before the ADMIN one.
                 .requestMatchers(HttpMethod.PUT, "/api/enrollments/*/grade").hasRole(TEACHER)
 
-
-                // ADMIN only 
+                // ADMIN only
                 .requestMatchers("/api/admin/**", "/api/courses/**", "/api/enrollments/**").hasRole(ADMIN)
 
-                //Teachers: ADMIN manages; teachers can only read their own data (checked with @PreAuthorize)
+                // Teachers: ADMIN manages; teachers can only read their own data (checked with @PreAuthorize)
                 .requestMatchers(HttpMethod.GET, "/api/teachers/*", "/api/teachers/*/units").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/teachers/**").hasRole(ADMIN)
 
@@ -63,6 +64,8 @@ public class SecurityConfig {
                 // (checked with @PreAuthorize)
                 .requestMatchers(HttpMethod.GET, "/api/units/*/enrollments").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/units/*/enrollments").hasRole(ADMIN)
+                // Grades from a CSV file: only the teacher of the unit (checked with @PreAuthorize)
+                .requestMatchers(HttpMethod.POST, "/api/units/*/grades/import").hasRole(TEACHER)
                 // Group assignments of a unit (issue #115): only the teacher of the unit creates them; the
                 // administrator consults them (teachers only for the units they teach, checked with @PreAuthorize)
                 .requestMatchers(HttpMethod.GET, "/api/units/*/assignments").hasAnyRole(ADMIN, TEACHER)
@@ -93,17 +96,18 @@ public class SecurityConfig {
 
                 // Student area (also checked with @PreAuthorize: students can only access their own data)
                 .requestMatchers("/api/assignments/*/role-preferences/*").hasRole(STUDENT)
-                .requestMatchers("/api/students/*/assignments", "/api/students/*/quiz","/api/students/*/grades",
+                .requestMatchers("/api/students/*/assignments", "/api/students/*/quiz", "/api/students/*/grades",
                                  "/api/students/*/notifications/**").hasRole(STUDENT)
 
                 // Student management 
                 .requestMatchers("/api/students", "/api/students/*",
-                                 "/api/students/*/enrollments", "/api/students/*/profile").hasRole(ADMIN)
+                                 "/api/students/*/enrollments", "/api/students/*/profile",
+                                 "/api/students/*/activate", "/api/students/*/deactivate").hasRole(ADMIN)
 
                 // All other requests are blocked until an explicit rule is added
                 .anyRequest().denyAll())
-            // A teacher deactivated while logged in loses access on their next request
-            .addFilterBefore(new InactiveTeacherFilter(teacherService), AuthorizationFilter.class);
+            // A teacher or student deactivated while logged in loses access on their next request
+            .addFilterBefore(new InactiveAccountFilter(teacherService, studentService), AuthorizationFilter.class);
         return http.build();
     }
 

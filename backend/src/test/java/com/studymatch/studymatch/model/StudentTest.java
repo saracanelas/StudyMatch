@@ -137,6 +137,25 @@ class StudentTest {
     }
 
     @Test
+    @DisplayName("JSON of an inactive student sends the grade average as null, but the average is kept")
+    void inactiveStudentJsonHidesAverage() throws Exception {
+        Student s = valid();
+        s.setGradeAverage(15.5);
+        s.setActive(false);
+
+        String json = mapper.writeValueAsString(s);
+
+        // Only one gradeAverage in the JSON, and it is null
+        assertTrue(json.contains("\"gradeAverage\":null"));
+        assertFalse(json.contains("15.5"));
+        assertFalse(json.contains("visibleGradeAverage"));
+        // The value is still there, and comes back when the student is activated again
+        assertEquals(15.5, s.getGradeAverage());
+        s.setActive(true);
+        assertTrue(mapper.writeValueAsString(s).contains("\"gradeAverage\":15.5"));
+    }
+
+    @Test
     @DisplayName("Getters and setters work")
     void gettersAndSetters() {
         Student s = new Student(7L, "1", "Old", "old@x.pt", 2020);

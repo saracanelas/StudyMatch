@@ -162,4 +162,17 @@ class AuthControllerTest {
                 // No session (no Set-Cookie): the teacher is not logged in
                 .andExpect(request().sessionAttributeDoesNotExist("SPRING_SECURITY_CONTEXT"));
     }
+
+    @Test
+    @DisplayName("A deactivated student gets 403 with the reason, and no session is created")
+    void inactiveStudentReturns403() throws Exception {
+        // The service recognises the credentials but the student was deactivated by the administrator
+        when(authService.login(anyString(), anyString())).thenThrow(
+                new ResponseStatusException(HttpStatus.FORBIDDEN, AuthService.INACTIVE_STUDENT_MESSAGE));
+
+        login("{\"email\":\"" + VALID_EMAIL + "\",\"password\":\"" + VALID_PASSWORD + "\"}")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value(AuthService.INACTIVE_STUDENT_MESSAGE))
+                .andExpect(request().sessionAttributeDoesNotExist("SPRING_SECURITY_CONTEXT"));
+    }
 }

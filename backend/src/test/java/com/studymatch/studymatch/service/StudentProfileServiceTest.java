@@ -18,6 +18,9 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class StudentProfileServiceTest {
@@ -104,6 +107,19 @@ class StudentProfileServiceTest {
         assertEquals(1L, profile.idStudent());
         assertEquals("2024001", profile.numberStudent());
         assertEquals(18.0, profile.gradeAverage());
+    }
+
+    @Test
+    @DisplayName("calculateProfile fails with 409 for an inactive student and does not read their grades")
+    void inactiveStudentIs409() {
+        // Ana was deactivated: her grades are kept, but the profile is not calculated from them
+        student.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.calculateProfile(1L));
+
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        verify(enrollmentRepository, never()).findByStudent_IdStudent(any());
     }
 
     @Test

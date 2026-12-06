@@ -3,7 +3,8 @@ import { getEnrollmentsOfUnit } from "../api";
 import { Button, CodeBadge, CountPill, ErrorBanner, SearchInput } from "../components/ui";
 import { cx } from "../components/cx";
 import { formatGrade, initials, matchesQuery } from "../components/format";
-import { EditPill, Pagination, StatCard } from "../components/widgets";
+import { academicYearOf } from "../components/assignments";
+import { ActivationPill, EditPill, Pagination, StatCard, StatusPill } from "../components/widgets";
 import {
     BookIcon,
     CapIcon,
@@ -190,7 +191,7 @@ function DataTable({
             </div>
 
             <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-left">
+                <table className="w-full min-w-[640px] text-left">
                     <thead>
                         <tr className="border-y border-line text-[10px] font-medium tracking-wide text-muted uppercase">
                             {columns.map((column, index) => (
@@ -305,6 +306,8 @@ function StudentPanel({
     enrollments,
     units,
     onEdit,
+    onDeactivate,
+    onActivate,
     onEnroll,
     onUnenroll,
 }) {
@@ -322,17 +325,27 @@ function StudentPanel({
         units.map((unit) => [unit.id, unit])
     );
 
+    // New enrollments are in the current academic year: a unit taken in an earlier year can be taken again
+    const currentYear = academicYearOf();
     const enrolledUnitIds = new Set(
-        enrollments.map((enrollment) => enrollment.unitId)
+        enrollments
+            .filter((enrollment) => enrollment.academicYear === currentYear)
+            .map((enrollment) => enrollment.unitId)
+    );
+
+    // Newest academic year first, so a repeated unit shows its latest enrollment on top
+    const sortedEnrollments = [...enrollments].sort((a, b) =>
+        (b.academicYear ?? "").localeCompare(a.academicYear ?? "")
     );
 
     const graded = enrollments.filter(
         (enrollment) => enrollment.grade !== null
     );
 
-    const totalEcts = graded.reduce(
-        (sum, enrollment) =>
-            sum + (unitsById.get(enrollment.unitId)?.ects ?? 0),
+    // A unit graded in more than one year counts once (with its best grade, as in the average)
+    const gradedUnitIds = [...new Set(graded.map((enrollment) => enrollment.unitId))];
+    const totalEcts = gradedUnitIds.reduce(
+        (sum, unitId) => sum + (unitsById.get(unitId)?.ects ?? 0),
         0
     );
 
@@ -365,13 +378,34 @@ function StudentPanel({
                         <span className="rounded-md bg-mint px-2 py-0.5 font-medium text-mint-ink">
                             Estudante
                         </span>
+
+                        {!student.active && <StatusPill active={false} />}
                     </div>
 
-                    <Button size="sm" onClick={onEdit}>
-                        <PencilIcon size={15} />
-                        Editar
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        {/* An inactive student cannot be edited: only "Ativar" is shown */}
+                        {student.active && (
+                            <Button size="sm" onClick={onEdit}>
+                                <PencilIcon size={15} />
+                                Editar
+                            </Button>
+                        )}
+
+                        <ActivationPill
+                            active={student.active}
+                            onDeactivate={onDeactivate}
+                            onActivate={onActivate}
+                        />
+                    </div>
                 </div>
+
+                {!student.active && (
+                    <p className="mt-3 rounded-lg bg-page px-3 py-2 text-xs text-muted">
+                        Estudante inativo: não consegue aceder ao sistema e saiu das UCs e dos grupos. As UCs, as
+                        notas e as preferências ficam guardadas mas deixam de estar visíveis, e voltam a aparecer
+                        quando o estudante for reativado.
+                    </p>
+                )}
 
                 <h2 className="mt-4 text-xl font-semibold break-words">
                     {student.name}
@@ -385,102 +419,115 @@ function StudentPanel({
                     {details.join(" · ")}
                 </p>
 
-                <div className="mt-4 grid grid-cols-2 gap-2.5">
-                    <Metric
-                        label="Média (ponderada por ECTS)"
-                        value={formatGrade(student.gradeAverage)}
-                        hint={
-                            graded.length
-                                ? `${graded.length} UC${graded.length === 1 ? "" : "s"} · ${totalEcts} ECTS`
-                                : "Sem notas registadas"
-                        }
-                    />
+                {/* The history of an inactive student (average, UCs, grades) is not shown */}
+                {student.active && (
+                    <div className="mt-4 grid grid-cols-2 gap-2.5">
+                        <Metric
+                            label="Média (ponderada por ECTS)"
+                            value={formatGrade(student.gradeAverage)}
+                            hint={
+                                gradedUnitIds.length
+                                    ? `${gradedUnitIds.length} UC${gradedUnitIds.length === 1 ? "" : "s"} · ${totalEcts} ECTS`
+                                    : "Sem notas registadas"
+                            }
+                        />
 
-                    <Metric
-                        label="UCs inscritas"
-                        value={enrollments.length}
-                        hint={`${enrollments.length - graded.length} por avaliar`}
-                    />
-                </div>
-            </div>
-
-            <div className="px-4 pt-4">
-                <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold">
-                        UCs e notas
-                    </h3>
-
-                    <span className="text-[11px] text-muted">
-                        Só de leitura · as notas são lançadas pelos docentes
-                    </span>
-                </div>
-
-                {enrollments.length > 0 ? (
-                    <ul className="mt-2">
-                        {enrollments.map((enrollment) => {
-                            const unit = unitsById.get(enrollment.unitId);
-
-                            return (
-                                <li
-                                    key={enrollment.id}
-                                    className="flex items-center gap-3 border-b border-line py-3 last:border-b-0"
-                                >
-                                    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-page text-muted">
-                                        <BookIcon size={16} />
-                                    </span>
-
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[13px] font-medium">
-                                            {unit?.name ?? "UC removida"}
-                                        </p>
-
-                                        <p className="mt-0.5 text-[11px] text-muted">
-                                            {unit?.code} · {unit?.ects} ECTS
-                                        </p>
-                                    </div>
-
-                                    <GradeValue
-                                        grade={enrollment.grade}
-                                        label={`nota de ${unit?.name}`}
-                                    />
-
-                                    <RemoveButton
-                                        label={`Anular inscrição em ${unit?.name}`}
-                                        onClick={() => onUnenroll(enrollment)}
-                                    />
-                                </li>
-                            );
-                        })}
-                    </ul>
-                ) : (
-                    <p className="py-8 text-center text-sm text-muted">
-                        Este estudante ainda não está inscrito em nenhuma UC.
-                    </p>
+                        <Metric
+                            label="UCs inscritas"
+                            value={enrollments.length}
+                            hint={`${enrollments.length - graded.length} por avaliar`}
+                        />
+                    </div>
                 )}
             </div>
 
-            <div className="mt-auto border-t border-line p-4">
-                <p className="text-[13px] font-semibold">
-                    Inscrever numa UC
-                </p>
+            {student.active && (
+                <div className="px-4 pt-4">
+                    <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-semibold">
+                            UCs e notas
+                        </h3>
 
-                <p className="mt-0.5 mb-3 text-[11px] text-muted">
-                    As UCs do curso do estudante aparecem primeiro.
-                </p>
+                        <span className="text-[11px] text-muted">
+                            Só de leitura · as notas são lançadas pelos docentes
+                        </span>
+                    </div>
 
-                <EnrollPicker
-                    options={available.map((unit) => ({
-                        value: unit.id,
-                        label: `${unit.code} · ${unit.name}${course?.unitIds.includes(unit.id) ? "" : " (fora do curso)"}`,
-                    }))}
-                    placeholder="Escolher UC…"
-                    emptyText="O estudante já está inscrito em todas as UCs do catálogo."
-                    buttonLabel="Inscrever"
-                    onEnroll={(unitId) =>
-                        onEnroll(student.id, unitId)
-                    }
-                />
-            </div>
+                    <p className="mt-1 text-[11px] text-muted">
+                        Uma UC feita em mais de um ano letivo aparece uma vez por ano; para a média conta a melhor nota.
+                    </p>
+
+                    {enrollments.length > 0 ? (
+                        <ul className="mt-2">
+                            {sortedEnrollments.map((enrollment) => {
+                                const unit = unitsById.get(enrollment.unitId);
+
+                                return (
+                                    <li
+                                        key={enrollment.id}
+                                        className="flex items-center gap-3 border-b border-line py-3 last:border-b-0"
+                                    >
+                                        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-page text-muted">
+                                            <BookIcon size={16} />
+                                        </span>
+
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-[13px] font-medium">
+                                                {unit?.name ?? "UC removida"}
+                                            </p>
+
+                                            <p className="mt-0.5 text-[11px] text-muted">
+                                                {unit?.code} · {unit?.ects} ECTS
+                                                {enrollment.academicYear && ` · ${enrollment.academicYear}`}
+                                            </p>
+                                        </div>
+
+                                        <GradeValue
+                                            grade={enrollment.grade}
+                                            label={`nota de ${unit?.name}`}
+                                        />
+
+                                        <RemoveButton
+                                            label={`Anular inscrição em ${unit?.name}`}
+                                            onClick={() => onUnenroll(enrollment)}
+                                        />
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    ) : (
+                        <p className="py-8 text-center text-sm text-muted">
+                            Este estudante ainda não está inscrito em nenhuma UC.
+                        </p>
+                    )}
+                </div>
+            )}
+
+            {/* An inactive student cannot be enrolled (the server refuses it with 409) */}
+            {student.active && (
+                <div className="mt-auto border-t border-line p-4">
+                    <p className="text-[13px] font-semibold">
+                        Inscrever numa UC
+                    </p>
+
+                    <p className="mt-0.5 mb-3 text-[11px] text-muted">
+                        As UCs do curso do estudante aparecem primeiro.
+                    </p>
+
+                    <EnrollPicker
+                        options={available.map((unit) => ({
+                            value: unit.id,
+                            label: `${unit.code} · ${unit.name}${course?.unitIds.includes(unit.id) ? "" : " (fora do curso)"}`,
+                        }))}
+                        placeholder="Escolher UC…"
+                        emptyText="O estudante já está inscrito em todas as UCs do catálogo."
+                        buttonLabel="Inscrever"
+                        onEnroll={(unitId) =>
+                            onEnroll(student.id, unitId)
+                        }
+                    />
+                </div>
+            )}
         </section>
     );
 }
@@ -536,10 +583,14 @@ function UnitPanel({
 
     const isLoading = loaded.key !== requestKey;
 
-    const enrollments = [...loaded.enrollments].sort(
-        (a, b) =>
-            a.student.name.localeCompare(b.student.name, "pt")
-    );
+    // Only the current academic year: earlier years of a student are shown in the student's panel
+    const currentYear = academicYearOf();
+    const enrollments = loaded.enrollments
+        .filter((enrollment) => enrollment.academicYear === currentYear)
+        .sort(
+            (a, b) =>
+                a.student.name.localeCompare(b.student.name, "pt")
+        );
 
     const enrolledIds = new Set(
         enrollments.map((enrollment) => enrollment.studentId)
@@ -600,7 +651,7 @@ function UnitPanel({
             <div className="px-4 pt-4">
                 <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold">
-                        Estudantes inscritos
+                        Estudantes inscritos em {currentYear}
                     </h3>
 
                     <span className="text-[11px] text-muted">
@@ -647,7 +698,7 @@ function UnitPanel({
                     </ul>
                 ) : (
                     <p className="py-8 text-center text-sm text-muted">
-                        Ainda não há estudantes inscritos nesta UC.
+                        Ainda não há estudantes inscritos nesta UC em {currentYear}.
                     </p>
                 )}
             </div>
@@ -659,8 +710,10 @@ function UnitPanel({
 
                 <EnrollPicker
                     options={students
+                        // Inactive students cannot be enrolled (the server refuses it with 409)
                         .filter(
-                            (student) => !enrolledIds.has(student.id)
+                            (student) =>
+                                student.active && !enrolledIds.has(student.id)
                         )
                         .sort((a, b) =>
                             a.name.localeCompare(b.name, "pt")
@@ -704,7 +757,10 @@ export default function StudentsPage({
     selectedUnitId,
     onSelectUnit,
     onNewStudent,
+    onImportStudents,
     onEditStudent,
+    onDeactivateStudent,
+    onActivateStudent,
     onEnroll,
     onUnenroll,
     onLoadError,
@@ -727,10 +783,12 @@ export default function StudentsPage({
         return map;
     }, [enrollments]);
 
+    // Students enrolled in each unit this academic year (the same as the unit's panel shows)
     const enrolledCountByUnit = useMemo(() => {
         const map = new Map();
+        const currentYear = academicYearOf();
 
-        enrollments.forEach((enrollment) =>
+        enrollments.filter((enrollment) => enrollment.academicYear === currentYear).forEach((enrollment) =>
             map.set(
                 enrollment.unitId,
                 (map.get(enrollment.unitId) ?? 0) + 1
@@ -749,8 +807,11 @@ export default function StudentsPage({
     const selectedUnit =
         units.find((unit) => unit.id === selectedUnitId) ?? units[0];
 
+    // Only active students: the history of the inactive ones is not shown
     const overallAverage = mean(
-        students.map((student) => student.gradeAverage)
+        students
+            .filter((student) => student.active)
+            .map((student) => student.gradeAverage)
     );
 
     const gradedCount = enrollments.filter(
@@ -787,12 +848,12 @@ export default function StudentsPage({
         },
         {
             header: "Número",
-            className: "w-[15%] text-xs text-muted",
+            className: "w-[12%] text-xs text-muted",
             render: (student) => student.number,
         },
         {
             header: "Curso",
-            className: "w-[12%] text-xs text-muted",
+            className: "w-[10%] text-xs text-muted",
             render: (student) =>
                 coursesById.get(student.courseId)?.code ?? "—",
         },
@@ -805,16 +866,34 @@ export default function StudentsPage({
         {
             header: "Média",
             className: "w-[10%] text-center font-semibold",
-            render: (student) => formatGrade(student.gradeAverage),
+            // The average of an inactive student is part of their hidden history
+            render: (student) =>
+                student.active ? formatGrade(student.gradeAverage) : "—",
+        },
+        {
+            header: "Estado",
+            className: "w-[10%]",
+            render: (student) => <StatusPill active={student.active} />,
         },
         {
             header: "Ações",
-            className: "w-[13%]",
+            className: "w-[20%]",
             render: (student, isSelected) => (
                 <div className="flex items-center justify-between gap-2">
-                    <EditPill
-                        onClick={() => onEditStudent(student.id)}
-                    />
+                    <div className="flex items-center gap-1.5">
+                        {/* An inactive student cannot be edited: only "Ativar" is shown */}
+                        {student.active && (
+                            <EditPill
+                                onClick={() => onEditStudent(student.id)}
+                            />
+                        )}
+
+                        <ActivationPill
+                            active={student.active}
+                            onDeactivate={() => onDeactivateStudent(student)}
+                            onActivate={() => onActivateStudent(student)}
+                        />
+                    </div>
 
                     {isSelected && (
                         <ChevronRightIcon
@@ -895,16 +974,18 @@ export default function StudentsPage({
                     </h1>
 
                     <p className="mt-1 text-sm text-muted">
-                        Registe estudantes, inscreva-os nas UCs e consulte as
-                        notas. As notas são lançadas pelos docentes; a média é
+                        Registe, ative e desative estudantes, inscreva-os nas UCs
+                        e consulte as notas. As notas são lançadas pelos docentes; a média é
                         ponderada pelos ECTS.
                     </p>
                 </div>
-
-                <Button variant="primary" onClick={onNewStudent}>
-                    <PlusIcon size={16} />
-                    Novo estudante
-                </Button>
+                <div className="flex gap-2.5">
+                    <Button onClick={onImportStudents}>Importar CSV</Button>
+                    <Button variant="primary" onClick={onNewStudent}>
+                        <PlusIcon size={16} />
+                        Novo estudante
+                    </Button>
+                </div>
             </div>
 
             <div className="mt-6 grid gap-4 md:grid-cols-3">
@@ -982,7 +1063,7 @@ export default function StudentsPage({
                         title="Estudantes"
                         count={students.length}
                         pluralNoun="estudantes"
-                        searchPlaceholder="Pesquisar por nome, número ou email..."
+                        searchPlaceholder="Pesquisar por nome, número, email ou estado..."
                         emptyText='Ainda não há estudantes. Crie o primeiro com “Novo estudante”.'
                         rows={students}
                         columns={studentColumns}
@@ -990,6 +1071,7 @@ export default function StudentsPage({
                             student.name,
                             student.number,
                             student.email,
+                            student.active ? "ativo" : "inativo",
                         ]}
                         selectedId={selectedStudent?.id}
                         onSelect={onSelectStudent}
@@ -1003,6 +1085,8 @@ export default function StudentsPage({
                         }
                         units={units}
                         onEdit={() => onEditStudent(selectedStudent.id)}
+                        onDeactivate={() => onDeactivateStudent(selectedStudent)}
+                        onActivate={() => onActivateStudent(selectedStudent)}
                         onEnroll={onEnroll}
                         onUnenroll={onUnenroll}
                     />
@@ -1038,7 +1122,7 @@ export default function StudentsPage({
                     <InfoIcon size={14} />
 
                     {isStudentsTab
-                        ? "Selecione um estudante para o inscrever em UCs e consultar as notas."
+                        ? "Selecione um estudante para o inscrever em UCs e consultar as notas. Um estudante inativo não consegue aceder ao sistema e sai das UCs e dos grupos; as UCs, as notas e as preferências ficam guardadas mas só voltam a aparecer quando for reativado."
                         : "Selecione uma UC para consultar as notas de todos os inscritos."}
                 </p>
 

@@ -92,7 +92,9 @@ The data includes the awkward cases on purpose:
 - a role ("Líder" in ES) that far more students want than there are places for;
 - units whose number of students does not divide evenly by the group size;
 - students taking a unit from another course: some Engenharia e Gestão Industrial
-  students also take ES, a unit of Engenharia Informática.
+  students also take ES, a unit of Engenharia Informática;
+- students who failed a unit last academic year (grade 7) and take it again this year,
+  so their average counts the best grade.
 
 On Windows:
 

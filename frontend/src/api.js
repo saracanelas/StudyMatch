@@ -20,7 +20,7 @@ async function fetchApi(path, options) {
     return response;
 }
 
-//Conversions between the backend JSON and the shapes used by the pages
+// ---------- Conversions between the backend JSON and the shapes used by the pages ----------
 
 /** Course: { id, name, code, unitIds }. */
 const courseFromApi = (course) => ({
@@ -38,7 +38,7 @@ const curricularUnitFromApi = (unit) => ({
     ects: unit.ects,
 });
 
-/** Student: { id, number, name, email, birthday, enrollmentYear, courseId, gradeAverage }. */
+/** Student: { id, number, name, email, birthday, enrollmentYear, courseId, gradeAverage, active }. */
 const studentFromApi = (student) => ({
     id: student.idStudent,
     number: student.numberStudent,
@@ -48,6 +48,7 @@ const studentFromApi = (student) => ({
     enrollmentYear: student.enrollmentYear,
     courseId: student.course?.idCourse ?? null,
     gradeAverage: student.gradeAverage ?? null,
+    active: student.active ?? true,
 });
 
 /** Student as expected by the backend, from the form data of StudentFormPage. */
@@ -84,11 +85,12 @@ const teacherToApi = (teacher) => ({
     ...(teacher.password ? { password: teacher.password } : {}),
 });
 
-/** Enrollment of a student in a unit: { id, studentId, unitId, grade, student }. */
+/** Enrollment of a student in a unit in an academic year: { id, studentId, unitId, academicYear, grade, student }. */
 const enrollmentFromApi = (enrollment) => ({
     id: enrollment.idEnrollment,
     studentId: enrollment.student?.idStudent,
     unitId: enrollment.curricularUnit?.idUnit,
+    academicYear: enrollment.academicYear,
     grade: enrollment.cuGrade ?? null,
     student: enrollment.student ? studentFromApi(enrollment.student) : null,
 });
@@ -101,6 +103,7 @@ const unitEnrollmentFromApi = (enrollment) => ({
     id: enrollment.idEnrollment,
     studentId: enrollment.idStudent,
     unitId: enrollment.idUnit,
+    academicYear: enrollment.academicYear,
     grade: enrollment.cuGrade ?? null,
     student: { id: enrollment.idStudent, number: enrollment.numberStudent, name: enrollment.nameStudent },
 });
@@ -114,13 +117,17 @@ async function sendRequest(path, options) {
 
     if (!response.ok) {
         let errorMessage = `Erro ${response.status} ao contactar o servidor`;
+        let lineErrors;
         try {
             const body = await response.json();
             errorMessage = body.message || body.error || errorMessage;
+            lineErrors = body.errors; // only the import endpoint sends it: [{ line, message }]
         } catch {
             // the error response had no JSON body; keep the generic message
         }
-        throw new Error(errorMessage);
+        const error = new Error(errorMessage);
+        if (lineErrors) error.lineErrors = lineErrors;
+        throw error;
     }
     return response.status === 204 ? null : response.json();
 }
@@ -222,6 +229,21 @@ export async function createStudent(student) {
     return studentFromApi(createdStudent);
 }
 
+/**
+ * Creates all the students of the list in one request (all or nothing) and returns how many were created.
+ * When a line is invalid the error has `lineErrors`: [{ line, message }] and nothing was created.
+ */
+export async function importStudents(students, password) {
+    const result = await sendRequest("/students/import", {
+        method: "POST",
+        body: JSON.stringify({
+            password,
+            students: students.map((student) => ({ line: student.line, student: studentToApi(student) })),
+        }),
+    });
+    return result.created;
+}
+
 /** Saves the data of a student and returns the updated student. */
 export async function updateStudent(id, student) {
     const updatedStudent = await sendRequest(`/students/${id}`, {
@@ -229,6 +251,16 @@ export async function updateStudent(id, student) {
         body: JSON.stringify(studentToApi(student)),
     });
     return studentFromApi(updatedStudent);
+}
+
+/** Deactivates a student: they can no longer log in, and an open session ends on its next request. */
+export async function deactivateStudent(id) {
+    return studentFromApi(await sendRequest(`/students/${id}/deactivate`, { method: "PATCH" }));
+}
+
+/** Activates a student again, so they can log in again. */
+export async function activateStudent(id) {
+    return studentFromApi(await sendRequest(`/students/${id}/activate`, { method: "PATCH" }));
 }
 
 // ---------- Administrators ----------
@@ -360,6 +392,20 @@ export async function createEnrollment(studentId, unitId) {
     return enrollmentFromApi(enrollment);
 }
 
+/**
+ * Registers the grades of a CSV file in a unit, for the enrollments of the current academic year, and returns how
+ * many were registered. All or nothing: on 400 the error has `lineErrors` ([{ line, message }]) and no grade changed.
+ */
+export async function importGrades(unitId, grades) {
+    const result = await sendRequest(`/units/${unitId}/grades/import`, {
+        method: "POST",
+        body: JSON.stringify({
+            grades: grades.map(({ line, numberStudent, grade }) => ({ line, numberStudent, grade })),
+        }),
+    });
+    return result.imported;
+}
+
 /** Registers or changes the grade (0-20) of an enrollment; null clears it. */
 export async function setEnrollmentGrade(enrollmentId, grade) {
     const enrollment = await sendRequest(`/enrollments/${enrollmentId}/grade`, {
@@ -371,7 +417,8 @@ export async function setEnrollmentGrade(enrollmentId, grade) {
 
 /**
  * "Minhas UCs": the units the logged-in student is enrolled in with their grades, as
- * { gradeAverage, units: [{ idUnit, codeUnit, nameUnit, ects, grade }] }. A student can only ask for their own number.
+ * { gradeAverage, units: [{ idUnit, codeUnit, nameUnit, ects, grade, academicYear }] }: a unit taken in more than one
+ * academic year comes once, with the best grade and its year. A student can only ask for their own number.
  */
 export async function getStudentGrades(studentNumber) {
     return sendRequest(`/students/${encodeURIComponent(studentNumber)}/grades`);

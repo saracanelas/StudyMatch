@@ -34,13 +34,18 @@ public class StudentProfileService {
 
     /**
      * Returns the profile of a student.
-     * Fails with 404 if the student does not exist and 422 if one of their grades is not between 0 and 20.
+     * Fails with 404 if the student does not exist, 409 if the student was deactivated (their grades are kept but
+     * hidden until they are activated again) and 422 if one of their grades is not between 0 and 20.
      */
     @Transactional(readOnly = true)
     public StudentProfileResponse calculateProfile(Long idStudent) {
         Student student = studentRepository.findById(idStudent)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Estudante " + idStudent + " não encontrado"));
+        if (!student.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    student.getNameStudent() + " está desativado(a). Ative-o(a) primeiro.");
+        }
         List<StudentCurricularUnit> enrollments = enrollmentRepository.findByStudent_IdStudent(idStudent);
         try {
             return buildProfile(student, enrollments);
@@ -51,6 +56,7 @@ public class StudentProfileService {
 
     /**
      * Pure calculation of the profile (no database access), so it can be tested on its own.
+     * A unit taken in more than one academic year appears once, with its best grade.
      * Throws IllegalArgumentException if a grade is not between 0 and 20
      */
     public static StudentProfileResponse buildProfile(Student student, List<StudentCurricularUnit> enrollments) {
@@ -71,6 +77,6 @@ public class StudentProfileService {
                 student.getIdStudent(),
                 student.getNumberStudent(),
                 student.getGradeAverage(),
-                graded.stream().map(UnitGrade::from).toList());
+                GradeAverageService.bestPerUnit(graded).stream().map(UnitGrade::from).toList());
     }
 }

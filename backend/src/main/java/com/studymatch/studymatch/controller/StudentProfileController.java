@@ -28,7 +28,8 @@ public class StudentProfileController {
 
     /**
      * GET /api/students/{id}/profile - returns the profile of the student.
-     * Returns 404 if the student does not exist and 422 if one of their grades is invalid.
+     * Returns 404 if the student does not exist, 409 if the student is inactive and 422 if one of their grades is
+     * invalid.
      */
     @GetMapping("/{id}/profile")
     public ResponseEntity<?> getProfile(@PathVariable Long id) {

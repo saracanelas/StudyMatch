@@ -90,13 +90,13 @@ public class AuthController {
             request.changeSessionId();
         }
 
-    Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
-            user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name())));
+        Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
+                user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name())));
 
-    SecurityContext context = SecurityContextHolder.createEmptyContext();
-    context.setAuthentication(authentication);
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
 
-    securityContextRepository.saveContext(context, request, response);
+        securityContextRepository.saveContext(context, request, response);
     }
 
     private ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {

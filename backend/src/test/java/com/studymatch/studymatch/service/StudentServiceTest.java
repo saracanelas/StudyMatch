@@ -9,12 +9,15 @@ import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.CourseRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
+import com.studymatch.studymatch.dto.StudentImportRequest;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import static org.mockito.ArgumentMatchers.anyList;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -31,6 +34,7 @@ class StudentServiceTest {
 
     private StudentRepository studentRepository;
     private CourseRepository courseRepository;
+    private EnrollmentService enrollmentService;
     private StudentService service;
     private static final String PASSWORD = "Password123";
     // The course every request() sends; it exists in the mocked repository (the course is required, issue #106)
@@ -42,9 +46,10 @@ class StudentServiceTest {
         courseRepository = Mockito.mock(CourseRepository.class);
         adminRepository = Mockito.mock(AdminRepository.class);
         teacherRepository = Mockito.mock(TeacherRepository.class);
+        enrollmentService = Mockito.mock(EnrollmentService.class);
         // The real e-mail check, over the mocked repositories of the three kinds of account
         service = new StudentService(studentRepository, courseRepository,
-                new AccountEmails(adminRepository, teacherRepository, studentRepository));
+                new AccountEmails(adminRepository, teacherRepository, studentRepository), enrollmentService);
         when(studentRepository.save(any(Student.class))).thenAnswer(inv -> inv.getArgument(0));
         when(courseRepository.findById(1L)).thenReturn(Optional.of(LEI));
     }
@@ -250,5 +255,177 @@ class StudentServiceTest {
 
         // In neither case is the student saved
         verify(studentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("setActive(false) deactivates the student, removes them from their units and keeps their data")
+    void deactivate() {
+        // Student 1 exists and is active (every student starts active)
+        Student ana = student(1L, "2024001", "ana@x.pt");
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+
+        Student result = service.setActive(1L, false);
+
+        // Inactive now; number, name and e-mail are not touched
+        assertFalse(result.isActive());
+        assertEquals("2024001", result.getNumberStudent());
+        assertEquals("ana@x.pt", result.getEmailStudent());
+        // She leaves every unit (the enrollment service keeps the history: preferences, quiz, grades)
+        verify(enrollmentService).removeStudentFromAllUnits("2024001");
+    }
+
+    @Test
+    @DisplayName("setActive(true) activates an inactive student again, without associating them with the units again")
+    void activate() {
+        // Student 1 was deactivated before
+        Student ana = student(1L, "2024001", "ana@x.pt");
+        ana.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+
+        // Active again, so they can log in again
+        assertTrue(service.setActive(1L, true).isActive());
+        // The units are not touched: the administrator reactivates her in each unit
+        verifyNoInteractions(enrollmentService);
+    }
+
+    @Test
+    @DisplayName("Deactivating a student who is already inactive is not an error")
+    void deactivateTwice() {
+        // Student 1 is already inactive (e.g. the admin clicked twice)
+        Student ana = student(1L, "2024001", "ana@x.pt");
+        ana.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+
+        // Nothing is thrown and the student stays inactive
+        assertFalse(service.setActive(1L, false).isActive());
+    }
+
+    @Test
+    @DisplayName("setActive returns 404 for a student that does not exist")
+    void setActiveUnknownStudent() {
+        // There is no student 99
+        when(studentRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.setActive(99L, false));
+
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("isDeactivated is true only for an existing student who was deactivated")
+    void isDeactivated() {
+        // Student 1 is active, student 2 inactive, student 3 does not exist
+        Student active = student(1L, "2024001", "ana@x.pt");
+        Student inactive = student(2L, "2024002", "rui@x.pt");
+        inactive.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(active));
+        when(studentRepository.findById(2L)).thenReturn(Optional.of(inactive));
+        when(studentRepository.findById(3L)).thenReturn(Optional.empty());
+
+        assertFalse(service.isDeactivated(1L));
+        assertTrue(service.isDeactivated(2L));
+        // A missing student is not "deactivated" (the security tests use a student id that is not in the database)
+        assertFalse(service.isDeactivated(3L));
+    }
+
+    @Test
+    @DisplayName("updateStudent refuses an inactive student with 409 and changes nothing")
+    void updateInactiveStudent() {
+        // Ana is inactive; the request tries to change her number and e-mail
+        Student ana = student(1L, "2024001", "ana@x.pt");
+        ana.setActive(false);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.updateStudent(1L, request("2024999", "novo@x.pt")));
+
+        // 409 with a message that says what to do
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        assertEquals("Não é possível editar um estudante inativo. Ative-o primeiro.", e.getReason());
+        // Nothing changed
+        assertEquals("2024001", ana.getNumberStudent());
+        assertEquals("ana@x.pt", ana.getEmailStudent());
+        assertNull(ana.getPasswordStudent());
+    }
+
+    private static StudentImportRequest.Row importRow(int line, String number, String email, Long idCourse) {
+        return new StudentImportRequest.Row(line, new StudentRequest(number, "Aluno " + number, email, null, 2024,
+                new StudentRequest.CourseReference(idCourse)));
+    }
+
+    @Test
+    @DisplayName("importStudents creates every student in one save, with the shared password encrypted")
+    void importAllValid() {
+        // Two valid students of course 1; saveAll returns what it gets
+        when(studentRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        int created = service.importStudents(new StudentImportRequest(PASSWORD, List.of(
+                importRow(2, "A1", "a1@x.pt", 1L), importRow(3, "A2", "a2@x.pt", 1L))));
+
+        // Both are created in a single saveAll, with the shared password stored encoded, not as typed
+        assertEquals(2, created);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Student>> saved = ArgumentCaptor.forClass(List.class);
+        verify(studentRepository, times(1)).saveAll(saved.capture());
+        assertEquals(2, saved.getValue().size());
+        assertNotEquals(PASSWORD, saved.getValue().get(0).getPasswordStudent());
+    }
+
+    @Test
+    @DisplayName("importStudents with invalid rows creates nothing and lists every bad line")
+    void importWithInvalidRows() {
+        // line 3: course that does not exist; line 4: number repeated in the file; line 5: invalid e-mail
+        StudentImportRequest request = new StudentImportRequest(PASSWORD, List.of(
+                importRow(2, "A1", "a1@x.pt", 1L),
+                importRow(3, "A2", "a2@x.pt", 999L),
+                importRow(4, "A1", "a3@x.pt", 1L),
+                importRow(5, "A4", "email-invalido", 1L)));
+
+        InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
+                () -> service.importStudents(request));
+
+        // The three bad lines are listed, and the valid line 2 is not created either
+        assertEquals(List.of(3, 4, 5), ex.getErrors().stream().map(error -> error.line()).toList());
+        // The invalid e-mail is reported with the column name of the file, not the Java field name
+        assertEquals("Dados inválidos nos campos: email", ex.getErrors().get(2).message());
+        verify(studentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("importStudents refuses an e-mail already used by another kind of account (a teacher)")
+    void importEmailOfAnotherAccount() {
+        // b@x.pt belongs to teacher Rui
+        when(teacherRepository.findByEmailTeacher("b@x.pt")).thenReturn(new Teacher(3L, "Rui", "b@x.pt"));
+
+        InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD,
+                        List.of(importRow(2, "A1", "b@x.pt", 1L)))));
+
+        // Line 2 is refused and nobody is created
+        assertEquals(1, ex.getErrors().size());
+        assertEquals(2, ex.getErrors().get(0).line());
+        verify(studentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("importStudents refuses an empty list, a short password and a number already in the database")
+    void importRefusals() {
+        // An empty file: 400
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD, List.of()))).getStatusCode());
+        // A valid student but a password that breaks the password policy: 400
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.importStudents(new StudentImportRequest("curta",
+                        List.of(importRow(2, "A1", "a1@x.pt", 1L))))).getStatusCode());
+
+        // Number A1 already belongs to another student in the database: its line is refused
+        when(studentRepository.findByNumberStudent("A1"))
+                .thenReturn(new Student(5L, "A1", "Outro Aluno", "outro@x.pt", 2024));
+        InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD,
+                        List.of(importRow(2, "A1", "a1@x.pt", 1L)))));
+        assertEquals(1, ex.getErrors().size());
+        // In none of the cases is anything saved
+        verify(studentRepository, never()).saveAll(any());
     }
 }

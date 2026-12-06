@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { activateTeacher, createEnrollment, deactivateTeacher, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
+import { activateStudent, activateTeacher, createEnrollment, deactivateStudent, deactivateTeacher, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
 import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
@@ -17,6 +17,7 @@ import StudentsPage from "./pages/StudentsPage";
 import TeacherFormPage from "./pages/TeacherFormPage";
 import TeachersPage from "./pages/TeachersPage";
 import UnitFormPage from "./pages/UnitFormPage";
+import StudentImportPage from "./pages/StudentImportPage";
 
 
 /**
@@ -149,6 +150,62 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
         }
     }
 
+    // ---------- Students: activate / deactivate ----------
+
+    /**
+     * Asks for confirmation (saying which UCs the student leaves), deactivates the student and confirms it
+     * afterwards. The student leaves their UCs and the saved groups; the UCs, grades and preferences are kept but
+     * hidden until the student is activated again.
+     */
+    async function handleDeactivateStudent(student) {
+        const unitCodes = data.enrollments
+            .filter((enrollment) => enrollment.studentId === student.id)
+            .map((enrollment) => data.units.find((unit) => unit.id === enrollment.unitId)?.code)
+            .filter(Boolean)
+            .join(", ");
+        const leaves = unitCodes ? `Sai das UCs ${unitCodes} e dos grupos.` : "Sai das UCs e dos grupos.";
+        const confirmed = window.confirm(
+            `Tem a certeza que pretende desativar o estudante ${student.name} (nº ${student.number})?\n\n` +
+                "Deixa de conseguir iniciar sessão e, se tiver uma sessão aberta, perde o acesso. " +
+                `${leaves} As UCs, as notas e as preferências ficam guardadas mas deixam de estar visíveis, ` +
+                "e voltam a aparecer quando o estudante for reativado."
+        );
+        if (!confirmed) return;
+        try {
+            await deactivateStudent(student.id);
+            showToast(
+                "success",
+                `Estudante ${student.name} desativado. ${leaves} O histórico fica guardado e volta a aparecer quando for reativado.`
+            );
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
+
+    /**
+     * Asks for confirmation and activates the student again. Their UCs, grades and preferences are visible again;
+     * to take part in the groups of a UC, the administrator reactivates them in that UC.
+     */
+    async function handleActivateStudent(student) {
+        const confirmed = window.confirm(
+            `Ativar o estudante ${student.name} (nº ${student.number})? Volta a conseguir iniciar sessão e as UCs, ` +
+                "as notas e as preferências voltam a aparecer. Para voltar aos grupos de uma UC, " +
+                "reative-o nessa UC em \"Alunos das UCs\"."
+        );
+        if (!confirmed) return;
+        try {
+            await activateStudent(student.id);
+            showToast(
+                "success",
+                `Estudante ${student.name} ativado. Para voltar aos grupos de uma UC, reative-o em "Alunos das UCs".`
+            );
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
+
     // ---------- Administrators ----------
 
     /** Asks for confirmation and deletes an administrator; the server's message is shown if it refuses (409). */
@@ -210,6 +267,17 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                     setStudentsTab("students");
                     setSelectedStudentId(saved.id);
                     await afterSave(isEditing ? "Estudante atualizado." : "Estudante criado.");
+                }}
+            />
+        );
+    } else if (form?.type === "studentImport") {
+        formPage = (
+            <StudentImportPage
+                courses={courses}
+                onCancel={() => setForm(null)}
+                onFinished={async (created) => {
+                    setStudentsTab("students");
+                    await afterSave(created > 0 ? `${created} estudante(s) importado(s).` : "Importação terminada.");
                 }}
             />
         );
@@ -344,7 +412,10 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                             selectedUnitId={selectedGradesUnitId}
                             onSelectUnit={setSelectedGradesUnitId}
                             onNewStudent={() => setForm({ type: "student", id: null })}
+                            onImportStudents={() => setForm({ type: "studentImport" })}
                             onEditStudent={(id) => setForm({ type: "student", id })}
+                            onDeactivateStudent={handleDeactivateStudent}
+                            onActivateStudent={handleActivateStudent}
                             onEnroll={handleEnroll}
                             onUnenroll={handleUnenroll}
                             onLoadError={handleLoadError}
