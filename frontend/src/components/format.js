@@ -19,3 +19,14 @@ export function initials(name = "") {
     if (parts.length === 0) return "?";
     return ((parts[0][0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
+
+/** Name derived from the e-mail ("mariana.silva" -> "Mariana Silva"). */
+export function nameFromEmail(email = "") {
+    const local = email.split("@")[0];
+    if (!local) return "Administrador";
+    return local
+        .split(/[._-]+/)
+        .filter(Boolean)
+        .map((part) => part[0].toUpperCase() + part.slice(1))
+        .join(" ");
+}

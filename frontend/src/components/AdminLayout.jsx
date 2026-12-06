@@ -1,5 +1,6 @@
 import { Brand } from "./ui";
 import { cx } from "./cx";
+import { nameFromEmail } from "./format";
 import {
     BookIcon,
     BuildingIcon,
@@ -13,9 +14,9 @@ import {
     UsersIcon,
 } from "./Icons";
 
-// Entries with a `section` open that page; the others are shown as upcoming sections
+// Each entry opens the page of its `section`
 const NAV_SECTIONS = [
-    { items: [{ label: "Visão geral", icon: GridIcon }] },
+    { items: [{ label: "Visão geral", icon: GridIcon, section: "overview" }] },
     {
         title: "Gestão académica",
         items: [
@@ -36,28 +37,15 @@ function initialsFromEmail(email = "") {
     return letters.toUpperCase();
 }
 
-/** Name shown in the sidebar, derived from the e-mail ("mariana.silva" -> "Mariana Silva"). */
-function nameFromEmail(email = "") {
-    const local = email.split("@")[0];
-    if (!local) return "Administrador";
-    return local
-        .split(/[._-]+/)
-        .filter(Boolean)
-        .map((part) => part[0].toUpperCase() + part.slice(1))
-        .join(" ");
-}
-
-function NavItem({ label, icon: ItemIcon, active, available, onClick, badge }) {
+function NavItem({ label, icon: ItemIcon, active, onClick, badge }) {
     return (
         <button
             type="button"
-            disabled={!available}
             onClick={onClick}
-            title={available ? undefined : "Brevemente disponível"}
             aria-current={active ? "page" : undefined}
             className={cx(
                 "flex h-10 w-full items-center gap-3 rounded-lg px-2.5 text-left text-sm transition-colors",
-                active ? "bg-rose font-medium text-ink" : "text-muted hover:bg-page hover:text-ink disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted"
+                active ? "bg-rose font-medium text-ink" : "text-muted hover:bg-page hover:text-ink"
             )}
         >
             <ItemIcon size={17} className={active ? "text-brand" : "text-muted"} />
@@ -68,6 +56,7 @@ function NavItem({ label, icon: ItemIcon, active, available, onClick, badge }) {
 }
 
 const SECTION_LABELS = {
+    overview: "Visão geral",
     catalog: "Cursos e UCs",
     students: "Estudantes",
     unitStudents: "Alunos das UCs",
@@ -114,10 +103,9 @@ export default function AdminLayout({ adminEmail, onLogout, section, onNavigate,
                                         key={item.label}
                                         label={item.label}
                                         icon={item.icon}
-                                        available={Boolean(item.section)}
                                         active={item.section === section}
                                         badge={counts[item.section]}
-                                        onClick={() => item.section && onNavigate(item.section)}
+                                        onClick={() => onNavigate(item.section)}
                                     />
                                 ))}
                             </div>
