@@ -133,8 +133,38 @@ class DataSeederTest {
                 assertTrue(enrolledThisYear(enrollment.getCurricularUnit().getIdUnit(), student.getNumberStudent()));
             }
         }
-        // This year: one unit enrollment per Student_CU row; last year: the students of the archived ES assignment
-        assertEquals(studentUnitRepository.count() + DataSeeder.ARCHIVED_STUDENTS, unitEnrollmentRepository.count());
+        // This year: one unit enrollment per Student_CU row of this year; last year: the students of the archived
+        // ES assignment (the Student_CU rows of last year are the failed grades of the retakes)
+        long thisYearRows = studentUnitRepository.findAll().stream()
+                .filter(enrollment -> enrollment.getAcademicYear().equals(YEAR)).count();
+        assertEquals(thisYearRows + DataSeeder.ARCHIVED_STUDENTS, unitEnrollmentRepository.count());
+    }
+
+    @Test
+    @DisplayName("some students failed their first unit last year and take it again: their best grade counts")
+    void retakesCountTheBestGrade() {
+        seeder.seed();
+
+        // Student 7 retakes their first unit
+        Student student = studentRepository.findByNumberStudent(DataSeeder.studentNumber(DataSeeder.RETAKE_REMAINDER));
+        List<StudentCurricularUnit> enrollments = studentUnitRepository.findByStudent_IdStudent(student.getIdStudent());
+        List<StudentCurricularUnit> lastYear = enrollments.stream()
+                .filter(enrollment -> !enrollment.getAcademicYear().equals(YEAR)).toList();
+        // One enrollment of last year, with the failed grade, in a unit they also have this year
+        assertEquals(1, lastYear.size());
+        assertEquals(DataSeeder.FAILED_GRADE, lastYear.get(0).getCuGrade());
+        assertEquals(AcademicYears.previous(YEAR), lastYear.get(0).getAcademicYear());
+        Long unitId = lastYear.get(0).getCurricularUnit().getIdUnit();
+        assertTrue(enrollments.stream().anyMatch(enrollment -> enrollment.getAcademicYear().equals(YEAR)
+                && enrollment.getCurricularUnit().getIdUnit().equals(unitId)));
+        // The stored average counts the unit once, with the best grade (the same as the calculation)
+        assertEquals(GradeAverageService.weightedAverage(enrollments), student.getGradeAverage());
+        // Cold start students never get a failed grade
+        for (int index : DataSeeder.COLD_START_STUDENTS) {
+            Student coldStart = studentRepository.findByNumberStudent(DataSeeder.studentNumber(index));
+            assertTrue(studentUnitRepository.findByStudent_IdStudent(coldStart.getIdStudent()).stream()
+                    .allMatch(enrollment -> enrollment.getCuGrade() == null));
+        }
     }
 
     @Test

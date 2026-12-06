@@ -73,8 +73,10 @@ class AccessControlTest {
     @Test
     @DisplayName("isOwnStudentNumber is true only for the logged-in student's own number")
     void ownStudentNumber() {
+        // Ana (student 20240001) is logged in
         logIn(STUDENT);
 
+        // Her own number is accepted, another student's number is not
         assertTrue(access.isOwnStudentNumber("20240001"));
         assertFalse(access.isOwnStudentNumber("20240002"));
     }
@@ -82,11 +84,14 @@ class AccessControlTest {
     @Test
     @DisplayName("isOwnStudentNumber is false without a session, for another role or for a student without number")
     void ownStudentNumberRejected() {
+        // Nobody logged in
         assertFalse(access.isOwnStudentNumber("20240001"));
 
+        // A teacher is never the owner of a student number
         logIn(TEACHER);
         assertFalse(access.isOwnStudentNumber("20240001"));
 
+        // A student session without a number (should not happen) matches no number
         logIn(STUDENT_WITHOUT_NUMBER);
         assertFalse(access.isOwnStudentNumber("20240001"));
     }
@@ -94,8 +99,10 @@ class AccessControlTest {
     @Test
     @DisplayName("A principal that is not an AuthResult (e.g. a plain user name) counts as no user")
     void unknownPrincipal() {
+        // The principal is the plain text "20240001", not an AuthResult from our login
         logIn("20240001", "STUDENT");
 
+        // Even with the same text as the number, it is not trusted
         assertFalse(access.isOwnStudentNumber("20240001"));
     }
 
@@ -104,8 +111,10 @@ class AccessControlTest {
     @Test
     @DisplayName("isOwnTeacherId is true only for the logged-in teacher's own id")
     void ownTeacherId() {
+        // Rui (teacher 7) is logged in
         logIn(TEACHER);
 
+        // His own id is accepted, teacher 8 is not
         assertTrue(access.isOwnTeacherId(7L));
         assertFalse(access.isOwnTeacherId(8L));
     }
@@ -113,8 +122,10 @@ class AccessControlTest {
     @Test
     @DisplayName("isOwnTeacherId is false without a session or for another role with the same id")
     void ownTeacherIdRejected() {
+        // Nobody logged in
         assertFalse(access.isOwnTeacherId(7L));
 
+        // A student whose user id is also 7 is not teacher 7
         logIn(new AuthResult(UserRole.STUDENT, 7L, "Ana", "ana@studymatch.pt", "20240001"));
         assertFalse(access.isOwnTeacherId(7L));
     }
@@ -124,10 +135,12 @@ class AccessControlTest {
     @Test
     @DisplayName("teachesUnit asks the database whether the logged-in teacher teaches the unit")
     void teachesUnit() {
+        // Teacher 7 teaches unit 3 but not unit 4
         when(teacherRepository.existsByIdTeacherAndCurricularUnits_IdUnit(7L, 3L)).thenReturn(true);
         when(teacherRepository.existsByIdTeacherAndCurricularUnits_IdUnit(7L, 4L)).thenReturn(false);
         logIn(TEACHER);
 
+        // The answer follows the database
         assertTrue(access.teachesUnit(3L));
         assertFalse(access.teachesUnit(4L));
     }
@@ -135,11 +148,14 @@ class AccessControlTest {
     @Test
     @DisplayName("teachesUnit is false without a session or for another role, without asking the database")
     void teachesUnitRejected() {
+        // Nobody logged in
         assertFalse(access.teachesUnit(3L));
 
+        // The admin does not teach units
         logIn(ADMIN);
         assertFalse(access.teachesUnit(3L));
 
+        // In both cases the answer came from the session alone
         verify(teacherRepository, never()).existsByIdTeacherAndCurricularUnits_IdUnit(any(), any());
     }
 
@@ -218,6 +234,7 @@ class AccessControlTest {
     @Test
     @DisplayName("teachesUnitOfEnrollment is true only when the teacher teaches the unit of the enrollment")
     void teachesUnitOfEnrollment() {
+        // Enrollment 10 is Ana in unit 3, and teacher 7 teaches unit 3
         StudentCurricularUnit enrollment = new StudentCurricularUnit(
                 new Student(1L, "2024001", "Ana", "ana@x.pt", 2024),
                 new CurricularUnit(3L, "SQ", "Software Quality"));
@@ -225,17 +242,21 @@ class AccessControlTest {
         when(teacherRepository.existsByIdTeacherAndCurricularUnits_IdUnit(7L, 3L)).thenReturn(true);
         logIn(TEACHER);
 
+        // So teacher 7 may grade enrollment 10
         assertTrue(access.teachesUnitOfEnrollment(10L));
     }
 
     @Test
     @DisplayName("teachesUnitOfEnrollment is false for the admin, without a session or a missing enrollment")
     void teachesUnitOfEnrollmentRejected() {
+        // Nobody logged in
         assertFalse(access.teachesUnitOfEnrollment(10L));
 
+        // The admin does not teach (and cannot grade)
         logIn(ADMIN);
         assertFalse(access.teachesUnitOfEnrollment(10L));
 
+        // A teacher, but enrollment 99 does not exist
         when(enrollmentRepository.findById(99L)).thenReturn(Optional.empty());
         logIn(TEACHER);
         assertFalse(access.teachesUnitOfEnrollment(99L));

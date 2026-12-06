@@ -1,8 +1,10 @@
 package com.studymatch.studymatch.controller;
 
 import com.studymatch.studymatch.dto.StudentCurricularUnitRequest;
+import com.studymatch.studymatch.dto.GradeImportRequest;
 import com.studymatch.studymatch.dto.GradeRequest;
 import com.studymatch.studymatch.model.StudentCurricularUnit;
+import com.studymatch.studymatch.service.InvalidGradeImportException;
 import com.studymatch.studymatch.service.StudentCurricularUnitService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -105,6 +107,24 @@ public class StudentCurricularUnitController {
         try {
             return ResponseEntity.ok(UnitEnrollmentResponse.from(
                     studentCurricularUnitService.setGrade(id, request.grade())));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
+     * POST /api/units/{id}/grades/import - registers the grades of the teacher's CSV file in the unit, for the
+     * enrollments of the current academic year, e.g. { "grades": [{ "line": 2, "numberStudent": "2024001",
+     * "grade": 15.5 }] }. Only the teacher of the unit. All or nothing: 200 with { "imported": n }, or 400 with
+     * { "error", "errors": [{ "line", "message" }] } listing every invalid line, and then no grade changes.
+     */
+    @PostMapping("/units/{id}/grades/import")
+    @PreAuthorize("@access.teachesUnit(#id)")
+    public ResponseEntity<?> importGrades(@PathVariable Long id, @RequestBody GradeImportRequest request) {
+        try {
+            return ResponseEntity.ok(Map.of("imported", studentCurricularUnitService.importGrades(id, request)));
+        } catch (InvalidGradeImportException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "errors", e.getErrors()));
         } catch (ResponseStatusException e) {
             return errorResponse(e);
         }

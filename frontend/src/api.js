@@ -20,7 +20,7 @@ async function fetchApi(path, options) {
     return response;
 }
 
-//Conversions between the backend JSON and the shapes used by the pages
+// ---------- Conversions between the backend JSON and the shapes used by the pages ----------
 
 /** Course: { id, name, code, unitIds }. */
 const courseFromApi = (course) => ({
@@ -85,11 +85,12 @@ const teacherToApi = (teacher) => ({
     ...(teacher.password ? { password: teacher.password } : {}),
 });
 
-/** Enrollment of a student in a unit: { id, studentId, unitId, grade, student }. */
+/** Enrollment of a student in a unit in an academic year: { id, studentId, unitId, academicYear, grade, student }. */
 const enrollmentFromApi = (enrollment) => ({
     id: enrollment.idEnrollment,
     studentId: enrollment.student?.idStudent,
     unitId: enrollment.curricularUnit?.idUnit,
+    academicYear: enrollment.academicYear,
     grade: enrollment.cuGrade ?? null,
     student: enrollment.student ? studentFromApi(enrollment.student) : null,
 });
@@ -102,6 +103,7 @@ const unitEnrollmentFromApi = (enrollment) => ({
     id: enrollment.idEnrollment,
     studentId: enrollment.idStudent,
     unitId: enrollment.idUnit,
+    academicYear: enrollment.academicYear,
     grade: enrollment.cuGrade ?? null,
     student: { id: enrollment.idStudent, number: enrollment.numberStudent, name: enrollment.nameStudent },
 });
@@ -390,6 +392,20 @@ export async function createEnrollment(studentId, unitId) {
     return enrollmentFromApi(enrollment);
 }
 
+/**
+ * Registers the grades of a CSV file in a unit, for the enrollments of the current academic year, and returns how
+ * many were registered. All or nothing: on 400 the error has `lineErrors` ([{ line, message }]) and no grade changed.
+ */
+export async function importGrades(unitId, grades) {
+    const result = await sendRequest(`/units/${unitId}/grades/import`, {
+        method: "POST",
+        body: JSON.stringify({
+            grades: grades.map(({ line, numberStudent, grade }) => ({ line, numberStudent, grade })),
+        }),
+    });
+    return result.imported;
+}
+
 /** Registers or changes the grade (0-20) of an enrollment; null clears it. */
 export async function setEnrollmentGrade(enrollmentId, grade) {
     const enrollment = await sendRequest(`/enrollments/${enrollmentId}/grade`, {
@@ -401,7 +417,8 @@ export async function setEnrollmentGrade(enrollmentId, grade) {
 
 /**
  * "Minhas UCs": the units the logged-in student is enrolled in with their grades, as
- * { gradeAverage, units: [{ idUnit, codeUnit, nameUnit, ects, grade }] }. A student can only ask for their own number.
+ * { gradeAverage, units: [{ idUnit, codeUnit, nameUnit, ects, grade, academicYear }] }: a unit taken in more than one
+ * academic year comes once, with the best grade and its year. A student can only ask for their own number.
  */
 export async function getStudentGrades(studentNumber) {
     return sendRequest(`/students/${encodeURIComponent(studentNumber)}/grades`);

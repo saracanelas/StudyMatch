@@ -1,8 +1,11 @@
 package com.studymatch.studymatch.controller;
 
+import com.studymatch.studymatch.dto.GradeImportError;
+import com.studymatch.studymatch.dto.GradeImportRequest;
 import com.studymatch.studymatch.model.CurricularUnit;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.model.StudentCurricularUnit;
+import com.studymatch.studymatch.service.InvalidGradeImportException;
 import com.studymatch.studymatch.service.StudentCurricularUnitService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +19,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -151,5 +157,52 @@ class StudentCurricularUnitControllerTest {
         mockMvc.perform(delete("/api/enrollments/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Inscrição 99 não encontrada"));
+    }
+    @Test
+    @DisplayName("POST /api/units/{id}/grades/import returns how many grades were registered")
+    void importGrades() throws Exception {
+        // The service registers the two grades of the file
+        when(studentCurricularUnitService.importGrades(eq(2L), any(GradeImportRequest.class))).thenReturn(2);
+
+        mockMvc.perform(post("/api/units/2/grades/import").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grades\":[{\"line\":2,\"numberStudent\":\"2024001\",\"grade\":15.5},"
+                                + "{\"line\":3,\"numberStudent\":\"2024002\",\"grade\":9}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.imported").value(2));
+        // The rows reach the service as sent
+        verify(studentCurricularUnitService).importGrades(eq(2L), argThat(request ->
+                request.grades().size() == 2 && request.grades().get(0).grade() == 15.5
+                        && request.grades().get(1).numberStudent().equals("2024002")));
+    }
+
+    @Test
+    @DisplayName("POST /api/units/{id}/grades/import with invalid lines returns 400 with every error and its line")
+    void importGradesInvalid() throws Exception {
+        // Lines 3 and 5 of the file are invalid
+        when(studentCurricularUnitService.importGrades(eq(2L), any(GradeImportRequest.class)))
+                .thenThrow(new InvalidGradeImportException(List.of(
+                        new GradeImportError(3, "A nota tem de estar entre 0 e 20"),
+                        new GradeImportError(5, "Indique o número do estudante"))));
+
+        mockMvc.perform(post("/api/units/2/grades/import").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grades\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.startsWith("Nenhuma nota foi registada")))
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[0].line").value(3))
+                .andExpect(jsonPath("$.errors[1].message").value("Indique o número do estudante"));
+    }
+
+    @Test
+    @DisplayName("POST /api/units/{id}/grades/import for an unknown unit returns 404 with the message")
+    void importGradesUnknownUnit() throws Exception {
+        // Unit 99 does not exist
+        when(studentCurricularUnitService.importGrades(eq(99L), any(GradeImportRequest.class)))
+                .thenThrow(error(HttpStatus.NOT_FOUND, "UC 99 não encontrada"));
+
+        mockMvc.perform(post("/api/units/99/grades/import").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grades\":[]}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("UC 99 não encontrada"));
     }
 }

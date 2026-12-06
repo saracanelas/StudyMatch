@@ -1,14 +1,17 @@
 package com.studymatch.studymatch.model;
 
+import com.studymatch.studymatch.service.AcademicYears;
 import jakarta.persistence.*;
 
 /**
- * Enrollment of a student in a curricular unit, with the grade obtained (entity Student_CU of the UML).
- * A student can be enrolled only once in each curricular unit; the grade stays empty until it is registered.
+ * Enrollment of a student in a curricular unit in one academic year, with the grade obtained (entity Student_CU
+ * of the UML). A student is enrolled at most once in each unit per academic year; a student who takes the unit
+ * again in another year gets a new enrollment, and the best of their grades in the unit is the one that counts.
+ * The grade stays empty until it is registered.
  */
 @Entity
-@Table(name = "student_cu",
-        uniqueConstraints = @UniqueConstraint(name = "uk_student_cu", columnNames = {"idStudent", "idUnit"}))
+@Table(name = "student_cu", uniqueConstraints = @UniqueConstraint(name = "uk_student_cu_year",
+        columnNames = {"idStudent", "idUnit", "academicYear"}))
 public class StudentCurricularUnit {
 
     /** Lowest grade accepted. */
@@ -28,6 +31,10 @@ public class StudentCurricularUnit {
     @JoinColumn(name = "idUnit", nullable = false)
     private CurricularUnit curricularUnit;
 
+    // Academic year of the enrollment, for example "2026/27"; see AcademicYears
+    @Column(nullable = false, length = 7)
+    private String academicYear;
+
     // Grade obtained in the unit, from 0 to 20; null while it has not been registered
     private Double cuGrade;
 
@@ -38,11 +45,19 @@ public class StudentCurricularUnit {
     public StudentCurricularUnit() {}
 
     /**
-     * Enrolls the given student in the given curricular unit, without a grade.
+     * Enrolls the given student in the given curricular unit in the current academic year, without a grade.
      */
     public StudentCurricularUnit(Student student, CurricularUnit curricularUnit) {
+        this(student, curricularUnit, AcademicYears.current());
+    }
+
+    /**
+     * Enrolls the given student in the given curricular unit in the given academic year, without a grade.
+     */
+    public StudentCurricularUnit(Student student, CurricularUnit curricularUnit, String academicYear) {
         this.student = student;
         this.curricularUnit = curricularUnit;
+        this.academicYear = academicYear;
     }
 
 
@@ -72,6 +87,13 @@ public class StudentCurricularUnit {
      */
     public CurricularUnit getCurricularUnit() {
         return curricularUnit;
+    }
+
+    /**
+     * Returns the academic year of the enrollment, for example "2026/27".
+     */
+    public String getAcademicYear() {
+        return academicYear;
     }
 
     /**

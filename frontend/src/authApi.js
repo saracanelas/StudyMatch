@@ -14,7 +14,11 @@ export async function login(email, password) {
     }
 
     let data = {};
-    try { data = await response.json(); } catch { }
+    try {
+        data = await response.json();
+    } catch {
+        // Not JSON (e.g. an error page from a proxy): the status code below decides the message
+    }
 
     if (response.status === 401) throw new Error("Email ou palavra-passe incorretos.");
     if (response.status === 400) throw new Error(data.error || "Indique o email e a palavra-passe.");
@@ -37,6 +41,6 @@ export async function logout() {
     try {
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
     } catch {
-    // No connection: the server session expires on its own
+        // No connection: the server session expires on its own
     }
 }

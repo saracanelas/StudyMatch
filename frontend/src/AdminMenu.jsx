@@ -270,7 +270,7 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                 }}
             />
         );
-     } else if (form?.type === "studentImport") {
+    } else if (form?.type === "studentImport") {
         formPage = (
             <StudentImportPage
                 courses={courses}

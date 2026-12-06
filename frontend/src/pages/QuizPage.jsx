@@ -22,8 +22,13 @@ export default function QuizPage({ studentNumber, onNotify }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
     const [isLoadingResult, setIsLoadingResult] = useState(true);
+    // Error loading the saved result: only the error and "Tentar de novo" are shown, so the student
+    // is not offered the quiz as if they had never answered it
+    const [loadError, setLoadError] = useState("");
+    // Increased by "Tentar de novo" to load the result again
+    const [loadAttempt, setLoadAttempt] = useState(0);
 
-    // Loads the student's saved result when the page opens.
+    // Loads the student's saved result when the page opens (and again on each "Tentar de novo").
     useEffect(() => {
         let cancelled = false;
 
@@ -34,7 +39,7 @@ export default function QuizPage({ studentNumber, onNotify }) {
                 setStep(savedResult ? "result" : "intro");
             })
             .catch((err) => {
-                if (!cancelled) setError(err.message);
+                if (!cancelled) setLoadError(err.message);
             })
             .finally(() => {
                 if (!cancelled) setIsLoadingResult(false);
@@ -43,7 +48,13 @@ export default function QuizPage({ studentNumber, onNotify }) {
         return () => {
             cancelled = true;
         };
-    }, [studentNumber]);
+    }, [studentNumber, loadAttempt]);
+
+    function handleRetryLoad() {
+        setLoadError("");
+        setIsLoadingResult(true);
+        setLoadAttempt((attempt) => attempt + 1);
+    }
 
     function handleStart() {
         setAnswers(emptyAnswers());
@@ -112,11 +123,20 @@ export default function QuizPage({ studentNumber, onNotify }) {
 
             {isLoadingResult && (
                 <p className="py-12 text-center text-sm text-muted">
-                    A carregar o seu perfil…
+                    A carregar o teu perfil…
                 </p>
             )}
 
-            {!isLoadingResult && (
+            {!isLoadingResult && loadError && (
+                <Card className="mt-2 space-y-4 p-7">
+                    <ErrorBanner message={loadError} />
+                    <Button variant="primary" onClick={handleRetryLoad}>
+                        Tentar de novo
+                    </Button>
+                </Card>
+            )}
+
+            {!isLoadingResult && !loadError && (
                 <div className="mt-2">
                     {step === "intro" && (
                         <QuizIntro

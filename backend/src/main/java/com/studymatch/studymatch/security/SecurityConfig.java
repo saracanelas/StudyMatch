@@ -50,11 +50,10 @@ public class SecurityConfig {
                 // The administrator can see grades but not edit them, so this rule must come before the ADMIN one.
                 .requestMatchers(HttpMethod.PUT, "/api/enrollments/*/grade").hasRole(TEACHER)
 
-
-                // ADMIN only 
+                // ADMIN only
                 .requestMatchers("/api/admin/**", "/api/courses/**", "/api/enrollments/**").hasRole(ADMIN)
 
-                //Teachers: ADMIN manages; teachers can only read their own data (checked with @PreAuthorize)
+                // Teachers: ADMIN manages; teachers can only read their own data (checked with @PreAuthorize)
                 .requestMatchers(HttpMethod.GET, "/api/teachers/*", "/api/teachers/*/units").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/teachers/**").hasRole(ADMIN)
 
@@ -65,6 +64,8 @@ public class SecurityConfig {
                 // (checked with @PreAuthorize)
                 .requestMatchers(HttpMethod.GET, "/api/units/*/enrollments").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/units/*/enrollments").hasRole(ADMIN)
+                // Grades from a CSV file: only the teacher of the unit (checked with @PreAuthorize)
+                .requestMatchers(HttpMethod.POST, "/api/units/*/grades/import").hasRole(TEACHER)
                 // Group assignments of a unit (issue #115): only the teacher of the unit creates them; the
                 // administrator consults them (teachers only for the units they teach, checked with @PreAuthorize)
                 .requestMatchers(HttpMethod.GET, "/api/units/*/assignments").hasAnyRole(ADMIN, TEACHER)
@@ -95,7 +96,7 @@ public class SecurityConfig {
 
                 // Student area (also checked with @PreAuthorize: students can only access their own data)
                 .requestMatchers("/api/assignments/*/role-preferences/*").hasRole(STUDENT)
-                .requestMatchers("/api/students/*/assignments", "/api/students/*/quiz","/api/students/*/grades",
+                .requestMatchers("/api/students/*/assignments", "/api/students/*/quiz", "/api/students/*/grades",
                                  "/api/students/*/notifications/**").hasRole(STUDENT)
 
                 // Student management 

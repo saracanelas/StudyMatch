@@ -356,11 +356,13 @@ class StudentServiceTest {
     @Test
     @DisplayName("importStudents creates every student in one save, with the shared password encrypted")
     void importAllValid() {
+        // Two valid students of course 1; saveAll returns what it gets
         when(studentRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
         int created = service.importStudents(new StudentImportRequest(PASSWORD, List.of(
                 importRow(2, "A1", "a1@x.pt", 1L), importRow(3, "A2", "a2@x.pt", 1L))));
 
+        // Both are created in a single saveAll, with the shared password stored encoded, not as typed
         assertEquals(2, created);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<Student>> saved = ArgumentCaptor.forClass(List.class);
@@ -382,25 +384,48 @@ class StudentServiceTest {
         InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
                 () -> service.importStudents(request));
 
+        // The three bad lines are listed, and the valid line 2 is not created either
         assertEquals(List.of(3, 4, 5), ex.getErrors().stream().map(error -> error.line()).toList());
+        // The invalid e-mail is reported with the column name of the file, not the Java field name
+        assertEquals("Dados inválidos nos campos: email", ex.getErrors().get(2).message());
+        verify(studentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("importStudents refuses an e-mail already used by another kind of account (a teacher)")
+    void importEmailOfAnotherAccount() {
+        // b@x.pt belongs to teacher Rui
+        when(teacherRepository.findByEmailTeacher("b@x.pt")).thenReturn(new Teacher(3L, "Rui", "b@x.pt"));
+
+        InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD,
+                        List.of(importRow(2, "A1", "b@x.pt", 1L)))));
+
+        // Line 2 is refused and nobody is created
+        assertEquals(1, ex.getErrors().size());
+        assertEquals(2, ex.getErrors().get(0).line());
         verify(studentRepository, never()).saveAll(any());
     }
 
     @Test
     @DisplayName("importStudents refuses an empty list, a short password and a number already in the database")
     void importRefusals() {
+        // An empty file: 400
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                 () -> service.importStudents(new StudentImportRequest(PASSWORD, List.of()))).getStatusCode());
+        // A valid student but a password that breaks the password policy: 400
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                 () -> service.importStudents(new StudentImportRequest("curta",
                         List.of(importRow(2, "A1", "a1@x.pt", 1L))))).getStatusCode());
 
+        // Number A1 already belongs to another student in the database: its line is refused
         when(studentRepository.findByNumberStudent("A1"))
                 .thenReturn(new Student(5L, "A1", "Outro Aluno", "outro@x.pt", 2024));
         InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
                 () -> service.importStudents(new StudentImportRequest(PASSWORD,
                         List.of(importRow(2, "A1", "a1@x.pt", 1L)))));
         assertEquals(1, ex.getErrors().size());
+        // In none of the cases is anything saved
         verify(studentRepository, never()).saveAll(any());
     }
 }

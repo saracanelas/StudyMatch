@@ -56,6 +56,7 @@ public class StudentProfileService {
 
     /**
      * Pure calculation of the profile (no database access), so it can be tested on its own.
+     * A unit taken in more than one academic year appears once, with its best grade.
      * Throws IllegalArgumentException if a grade is not between 0 and 20
      */
     public static StudentProfileResponse buildProfile(Student student, List<StudentCurricularUnit> enrollments) {
@@ -76,6 +77,6 @@ public class StudentProfileService {
                 student.getIdStudent(),
                 student.getNumberStudent(),
                 student.getGradeAverage(),
-                graded.stream().map(UnitGrade::from).toList());
+                GradeAverageService.bestPerUnit(graded).stream().map(UnitGrade::from).toList());
     }
 }
