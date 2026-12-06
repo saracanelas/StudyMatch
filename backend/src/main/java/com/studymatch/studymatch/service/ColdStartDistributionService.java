@@ -3,6 +3,8 @@ package com.studymatch.studymatch.service;
 import com.studymatch.studymatch.dto.ColdStartDistributionResponse;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.GroupSummary;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.Member;
+import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.QuizResult;
 import com.studymatch.studymatch.model.QuizRole;
@@ -65,17 +67,17 @@ public class ColdStartDistributionService {
     @Transactional(readOnly = true)
     public ColdStartDistributionResponse getDistribution(Long idAssignment) {
         GroupConfiguration configuration = groupConfigurationService.getConfiguration(idAssignment);
-        String code = configuration.getCurricularUnit().getCodeUnit();
+        // Every configuration belongs to an assignment (mandatory column), and every assignment to a unit
+        GroupAssignment assignment = configuration.getAssignment();
+        CurricularUnit unit = assignment.getCurricularUnit();
         if (!configuration.isColdStart()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "O trabalho \"" + configuration.getAssignment().getName()
-                            + "\" forma os grupos por roles, não em modo cold start");
+                    "O trabalho \"" + assignment.getName() + "\" forma os grupos por roles, não em modo cold start");
         }
-        List<String> studentNumbers = enrollmentService.getStudents(configuration.getIdUnit(),
-                configuration.getAssignment().getAcademicYear());
+        List<String> studentNumbers = enrollmentService.getStudents(unit.getIdUnit(), assignment.getAcademicYear());
         if (studentNumbers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A UC " + code + " não tem alunos associados para distribuir");
+                    "A UC " + unit.getCodeUnit() + " não tem alunos associados para distribuir");
         }
 
         // Dominant profiles by student number; only the students who answered the quiz are here

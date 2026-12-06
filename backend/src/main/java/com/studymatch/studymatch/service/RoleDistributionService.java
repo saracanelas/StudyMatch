@@ -4,6 +4,8 @@ import com.studymatch.studymatch.dto.RoleDistributionResponse;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.GroupSummary;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.Member;
 import com.studymatch.studymatch.dto.RoleDistributionResponse.RoleSummary;
+import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.model.Student;
@@ -63,16 +65,17 @@ public class RoleDistributionService {
     @Transactional(readOnly = true)
     public RoleDistributionResponse getDistribution(Long idAssignment) {
         GroupConfiguration configuration = groupConfigurationService.getConfiguration(idAssignment);
+        // Every configuration belongs to an assignment (mandatory column), and every assignment to a unit
+        GroupAssignment assignment = configuration.getAssignment();
+        CurricularUnit unit = assignment.getCurricularUnit();
         if (configuration.isColdStart()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "O trabalho \"" + configuration.getAssignment().getName()
-                            + "\" forma os grupos em modo cold start, sem roles");
+                    "O trabalho \"" + assignment.getName() + "\" forma os grupos em modo cold start, sem roles");
         }
-        List<String> studentNumbers = enrollmentService.getStudents(configuration.getIdUnit(),
-                configuration.getAssignment().getAcademicYear());
+        List<String> studentNumbers = enrollmentService.getStudents(unit.getIdUnit(), assignment.getAcademicYear());
         if (studentNumbers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A UC " + configuration.getCurricularUnit().getCodeUnit() + " não tem alunos associados para distribuir");
+                    "A UC " + unit.getCodeUnit() + " não tem alunos associados para distribuir");
         }
 
         // Preferences by student number; only students still enrolled in the unit count
