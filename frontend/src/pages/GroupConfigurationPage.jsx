@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GROUP_MODES, createGroupConfiguration, deleteGroupConfiguration, getGroupConfiguration, getUnitStudents } from "../api";
+import { GROUP_MODES, createGroupConfiguration, deleteGroupConfiguration, getGroupConfiguration, getPreferenceCount, getUnitStudents } from "../api";
 import { Button, Card, ErrorBanner, Field, Notice, PageHeader, SectionTitle, SelectField } from "../components/ui";
 import { BookIcon, CheckIcon, GroupsIcon, InfoIcon } from "../components/Icons";
 import { cx } from "../components/cx";
@@ -68,8 +68,9 @@ function ModeChooser({ value, onChange }) {
 /**
  * Page where the teacher picks a curricular unit and chooses how its groups are formed: by roles (number of
  * students and the role of each member) or in cold start mode (only the number of students).
- * A configuration is final once submitted: only the administrator can delete it (with every student answer)
- * so a new one can be created. With `isAdmin` the page only consults and deletes: creating is the teacher's work.
+ * A configuration cannot be changed once submitted: the teacher of the unit or the administrator deletes it (with
+ * every student answer and the saved groups) so a new one can be created (issue #104). With `isAdmin` the page
+ * only consults and deletes: creating is the teacher's work.
  */
 export default function GroupConfigurationPage({ units, onNotify, isAdmin = false }) {
     const [selectedUnitId, setSelectedUnitId] = useState("");
@@ -146,8 +147,8 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
         setFormError(validationError ?? "");
         if (validationError) return;
         const confirmed = window.confirm(
-            "Depois de submetida, a configuração não pode ser alterada. Para a mudar terá de pedir ao " +
-                "administrador para a eliminar. Deseja submeter?"
+            "Depois de submetida, a configuração não pode ser alterada. Para a mudar terá de a eliminar " +
+                "(juntamente com as preferências dos alunos) e criar uma nova. Deseja submeter?"
         );
         if (!confirmed) return;
         setIsSubmitting(true);
@@ -171,17 +172,28 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
         }
     }
 
-    /** Administrator: deletes the configuration and every student answer, so a new one can be made. */
+    /**
+     * Teacher or administrator: says how many students already submitted preferences, asks for confirmation and
+     * deletes the configuration, the preferences and the groups, so a new one can be made.
+     */
     async function handleDelete() {
-        const confirmed = window.confirm(
-            "Eliminar esta configuração de grupos? Todas as respostas dos alunos associadas serão também eliminadas."
-        );
-        if (!confirmed) return;
         try {
+            let message = "A configuração e os grupos desta UC serão eliminados.";
+            if (savedConfiguration.mode !== GROUP_MODES.COLD_START) {
+                const count = await getPreferenceCount(selectedUnitId);
+                const answered = count === 1 ? "1 aluno já indicou preferências." : `${count} alunos já indicaram preferências.`;
+                message = `${answered} A configuração, as preferências e os grupos serão eliminados.`;
+            }
+            if (!window.confirm(`${message} Os alunos da UC serão notificados. Deseja eliminar?`)) return;
             await deleteGroupConfiguration(selectedUnitId);
             setSavedConfiguration(null);
             resetForm();
-            onNotify("success", "Configuração e respostas eliminadas. O docente da UC já pode criar uma nova.");
+            onNotify(
+                "success",
+                isAdmin
+                    ? "Configuração eliminada e alunos notificados. O docente da UC já pode criar uma nova."
+                    : "Configuração eliminada e alunos notificados. Já pode criar uma nova."
+            );
         } catch (error) {
             onNotify("error", error.message);
         }
@@ -216,7 +228,7 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
                     <SectionTitle
                         title="Configuração submetida"
                         aside={`${selectedUnit.code} · final`}
-                        description="Esta configuração é final. Para a alterar, o administrador tem de a eliminar (juntamente com as respostas dos alunos)."
+                        description="Esta configuração não pode ser alterada. Para a mudar, elimine-a (juntamente com as preferências dos alunos e os grupos) e crie uma nova."
                     />
                     <div className="flex items-center gap-3 rounded-lg bg-page px-4 py-3">
                         <span className="grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">
@@ -246,11 +258,9 @@ export default function GroupConfigurationPage({ units, onNotify, isAdmin = fals
                             </ol>
                         </div>
                     )}
-                    {isAdmin && (
-                        <div className="flex justify-end border-t border-line pt-5">
-                            <Button variant="danger" onClick={handleDelete}>Eliminar configuração e respostas</Button>
-                        </div>
-                    )}
+                    <div className="flex justify-end border-t border-line pt-5">
+                        <Button variant="danger" onClick={handleDelete}>Eliminar configuração</Button>
+                    </div>
                 </Card>
             )}
 

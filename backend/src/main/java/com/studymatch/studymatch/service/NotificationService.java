@@ -43,6 +43,27 @@ public class NotificationService {
     }
 
     /**
+     * Tells each of the given students that the group configuration of the unit was deleted, together with the
+     * preferences and the groups (issue #104).
+     */
+    @Transactional
+    public void notifyConfigurationDeleted(CurricularUnit unit, Collection<String> studentNumbers) {
+        notifyAll(unit, studentNumbers, "A configuração de grupos da UC " + unit.getCodeUnit() + " - "
+                + unit.getNameUnit() + " foi eliminada, juntamente com as tuas preferências e os grupos. "
+                + "Vais receber uma notificação quando houver uma nova configuração.");
+    }
+
+    /**
+     * Tells each of the given students that the saved groups of the unit were deleted and will be formed again
+     * (issue #104). The configuration and the preferences stay.
+     */
+    @Transactional
+    public void notifyGroupsDeleted(CurricularUnit unit, Collection<String> studentNumbers) {
+        notifyAll(unit, studentNumbers, "Os grupos da UC " + unit.getCodeUnit() + " - " + unit.getNameUnit()
+                + " foram eliminados e vão ser formados de novo.");
+    }
+
+    /**
      * Saves the same message, about the given unit, for each of the given students.
      */
     private void notifyAll(CurricularUnit unit, Collection<String> studentNumbers, String message) {

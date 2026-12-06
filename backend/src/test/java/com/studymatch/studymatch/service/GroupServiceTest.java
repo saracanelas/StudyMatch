@@ -42,6 +42,7 @@ class GroupServiceTest {
     private EnrollmentService enrollmentService;
     private GroupConfigurationService configurationService;
     private ColdStartDistributionService coldStartService;
+    private NotificationService notificationService;
     private GroupService service;
 
     private final CurricularUnit unit = new CurricularUnit(1L, "SQ", "Software Quality");
@@ -56,8 +57,9 @@ class GroupServiceTest {
         enrollmentService = Mockito.mock(EnrollmentService.class);
         configurationService = Mockito.mock(GroupConfigurationService.class);
         coldStartService = Mockito.mock(ColdStartDistributionService.class);
+        notificationService = Mockito.mock(NotificationService.class);
         service = new GroupService(groupRepository, studentGroupRepository, unitRepository, studentRepository,
-                distributionService, enrollmentService, configurationService, coldStartService);
+                distributionService, enrollmentService, configurationService, coldStartService, notificationService);
         // By default the unit forms its groups by roles
         when(configurationService.getConfiguration(1L)).thenReturn(new GroupConfiguration(unit, 2, List.of("Leader", "Tester")));
         when(unitRepository.findById(1L)).thenReturn(Optional.of(unit));
@@ -248,6 +250,62 @@ class GroupServiceTest {
         when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of());
         assertEquals(HttpStatus.NOT_FOUND,
                 assertThrows(ResponseStatusException.class, () -> service.deleteGroups(1L)).getStatusCode());
+    }
+
+    @Test
+    @DisplayName("deleteGroups notifies every active student of the unit")
+    void deleteGroupsNotifiesStudents() {
+        // Unit 1 has one saved group and three active students
+        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of(savedGroup()));
+        when(enrollmentService.getStudents(1L)).thenReturn(List.of("1", "2", "3"));
+
+        service.deleteGroups(1L);
+
+        // The three students are told that the groups of unit 1 were deleted
+        verify(notificationService).notifyGroupsDeleted(unit, List.of("1", "2", "3"));
+    }
+
+    @Test
+    @DisplayName("deleteGroups with no saved groups returns 404 and notifies nobody")
+    void deleteGroupsNotFoundNotifiesNobody() {
+        // Unit 1 has no saved groups
+        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(List.of());
+
+        // Nothing to delete: 404, and no student gets a notification about groups that never existed
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(ResponseStatusException.class, () -> service.deleteGroups(1L)).getStatusCode());
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    @DisplayName("After deleteGroups the configuration stays and the groups can be formed again with the same preferences")
+    void groupsCanBeFormedAgainAfterDelete() {
+        // Unit 1 by roles (configuration from setUp) with group 1 already saved
+        List<Group> groups = List.of(savedGroup());
+        when(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(1L)).thenReturn(groups);
+
+        service.deleteGroups(1L);
+
+        // Only the groups are deleted: the configuration (and with it the preferences) is never touched
+        verify(groupRepository).deleteAll(groups);
+        verify(configurationService, never()).deleteConfiguration(anyLong());
+
+        // The unit no longer has saved groups, and the distribution (built from the same preferences)
+        // still gives Ana as Leader and Bruno as Tester
+        when(groupRepository.existsByCurricularUnitIdUnit(1L)).thenReturn(false);
+        Member ana = new Member("1", "Ana", 16.0, "Leader", 1);
+        Member bruno = new Member("2", "Bruno", 12.0, "Tester", 2);
+        Member carla = new Member("3", "Carla", 14.0, null, null);
+        when(distributionService.getDistribution(1L)).thenReturn(new RoleDistributionResponse(1L, 3, 2, 1,
+                List.of(), List.of(), List.of(new GroupSummary(1, 14.0, List.of(ana, bruno, carla)))));
+        when(groupRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        SavedGroupsResponse response = service.saveGroups(1L);
+
+        // Forming the groups again works (no 409) and gives the same group as before
+        assertEquals(1, response.groups().size());
+        assertEquals("Leader", response.groups().get(0).members().get(0).role());
+        assertEquals("Tester", response.groups().get(0).members().get(1).role());
     }
 
     @Test

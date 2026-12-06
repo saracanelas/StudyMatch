@@ -379,7 +379,19 @@ export async function getColdStartDistribution(unitId) {
     return sendRequest(`/units/${unitId}/cold-start-distribution`);
 }
 
-/** Administrator: deletes the group configuration of a unit and every student answer associated with it. */
+/**
+ * Teacher / administrator: how many students already submitted their role preferences for the configuration of
+ * a unit (0 in cold start mode). Shown before deleting the configuration.
+ */
+export async function getPreferenceCount(unitId) {
+    const { count } = await sendRequest(`/units/${unitId}/group-configuration/preference-count`);
+    return count;
+}
+
+/**
+ * Teacher of the unit / administrator: deletes the group configuration of a unit, every student answer and the
+ * saved groups. The students of the unit are notified.
+ */
 export async function deleteGroupConfiguration(unitId) {
     await sendRequest(`/units/${unitId}/group-configuration`, { method: "DELETE" });
 }

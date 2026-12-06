@@ -10,7 +10,7 @@ import java.util.List;
  * Group setup of a curricular unit: how the groups are formed, how many students each group has and the role of
  * each member. In {@link GroupFormationMode#ROLES} mode the list of roles has one entry per member, so its size
  * always equals the number of students; in {@link GroupFormationMode#COLD_START} mode it is empty.
- * It is final once created: there are no setters, it can only be deleted by the administrator.
+ * It is final once created: there are no setters, it can only be deleted (by the administrator or the teacher of the unit).
  */
 @Entity
 @Table(name = "group_configurations")

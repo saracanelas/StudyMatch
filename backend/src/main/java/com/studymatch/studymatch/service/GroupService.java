@@ -30,7 +30,8 @@ import java.util.stream.Collectors;
 /**
  * Saves the groups formed by the distribution as the final result of a unit, and reads them back (issue #55).
  * While nothing is saved, the distribution changes whenever the preferences, grades or enrollments change;
- * once saved, the groups no longer change. To form them again, the administrator deletes them first.
+ * once saved, the groups no longer change. To form them again, the teacher of the unit or the administrator
+ * deletes them first; the configuration and the preferences stay (issue #104).
  * A student removed from the unit after the groups were saved keeps an inactive place (issue #83): it is hidden
  * from the teacher and the colleagues and left out of the group average, until the student is reactivated.
  */
@@ -45,6 +46,7 @@ public class GroupService {
     private final EnrollmentService enrollmentService;
     private final GroupConfigurationService groupConfigurationService;
     private final ColdStartDistributionService coldStartDistributionService;
+    private final NotificationService notificationService;
 
     /**
      * Receives the repositories and services used to form, save and read the groups.
@@ -53,7 +55,8 @@ public class GroupService {
                         CurricularUnitRepository curricularUnitRepository, StudentRepository studentRepository,
                         RoleDistributionService roleDistributionService, EnrollmentService enrollmentService,
                         GroupConfigurationService groupConfigurationService,
-                        ColdStartDistributionService coldStartDistributionService) {
+                        ColdStartDistributionService coldStartDistributionService,
+                        NotificationService notificationService) {
         this.groupRepository = groupRepository;
         this.studentGroupRepository = studentGroupRepository;
         this.curricularUnitRepository = curricularUnitRepository;
@@ -62,6 +65,7 @@ public class GroupService {
         this.enrollmentService = enrollmentService;
         this.groupConfigurationService = groupConfigurationService;
         this.coldStartDistributionService = coldStartDistributionService;
+        this.notificationService = notificationService;
     }
 
     /**
@@ -78,7 +82,7 @@ public class GroupService {
         if (groupRepository.existsByCurricularUnitIdUnit(idUnit)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Os grupos da UC " + unit.getCodeUnit() + " já foram guardados. Para os formar de novo, "
-                            + "peça ao administrador para os eliminar");
+                            + "elimine-os primeiro");
         }
         List<GroupSummary> formed = groupConfigurationService.getConfiguration(idUnit).isColdStart()
                 ? coldStartDistributionService.getDistribution(idUnit).groups()
@@ -100,7 +104,8 @@ public class GroupService {
     }
 
     /**
-     * Administrator only: deletes the saved groups of a unit, so the teacher can form them again.
+     * Administrator or teacher of the unit: deletes the saved groups of a unit and notifies its students, so the
+     * teacher can form them again. The configuration and the preferences are kept.
      *
      * @throws ResponseStatusException 404 if the unit does not exist or has no saved groups
      */
@@ -113,6 +118,7 @@ public class GroupService {
                     "A UC " + unit.getCodeUnit() + " não tem grupos guardados");
         }
         groupRepository.deleteAll(groups); // the members go with them (cascade)
+        notificationService.notifyGroupsDeleted(unit, enrollmentService.getStudents(idUnit));
     }
 
     /**

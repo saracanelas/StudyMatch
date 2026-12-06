@@ -14,8 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Group configurations are final: once the teacher submits one it cannot be changed. To change it,
- * the administrator deletes it (together with every student answer) and the teacher creates a new one.
+ * Group configurations are final: once the teacher submits one it cannot be changed. To change it, the teacher
+ * of the unit or the administrator deletes it (together with every student answer and the saved groups) and the
+ * teacher creates a new one (issue #104).
  */
 @Service
 public class GroupConfigurationService {
@@ -67,7 +68,7 @@ public class GroupConfigurationService {
         if (groupConfigurationRepository.existsByCurricularUnitIdUnit(idUnit)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A UC " + unit.getCodeUnit() + " já tem configuração de grupos. A configuração é final: "
-                            + "para a alterar, peça ao administrador para a eliminar");
+                            + "para a alterar, elimine-a e crie uma nova");
         }
         long studentsInUnit = enrollmentService.countStudents(idUnit);
         if (studentsInUnit < request.numberOfStudents()) {
@@ -88,8 +89,21 @@ public class GroupConfigurationService {
     }
 
     /**
-     * Administrator only: deletes the configuration of a unit, every role preference submitted for it and the
-     * groups saved with it (they were formed with the old roles), so the teacher can create a new one.
+     * How many students submitted their role preferences for the configuration of the unit (0 in cold start
+     * mode, which has no roles). Shown before the configuration is deleted.
+     *
+     * @throws ResponseStatusException 404 if the unit or its configuration does not exist
+     */
+    @Transactional(readOnly = true)
+    public long countPreferences(Long idUnit) {
+        GroupConfiguration configuration = getConfiguration(idUnit);
+        return rolePreferenceRepository.countByGroupConfigurationIdConfiguration(configuration.getIdConfiguration());
+    }
+
+    /**
+     * Administrator or teacher of the unit: deletes the configuration of a unit, every role preference submitted
+     * for it and the groups saved with it (they were formed with the old roles), so the teacher can create a new
+     * one. The students of the unit are notified.
      */
     @Transactional
     public void deleteConfiguration(Long idUnit) {
@@ -97,6 +111,8 @@ public class GroupConfigurationService {
         rolePreferenceRepository.deleteByGroupConfigurationIdConfiguration(configuration.getIdConfiguration());
         groupRepository.deleteAll(groupRepository.findByCurricularUnitIdUnitOrderByGroupNumber(idUnit));
         groupConfigurationRepository.delete(configuration);
+        notificationService.notifyConfigurationDeleted(configuration.getCurricularUnit(),
+                enrollmentService.getStudents(idUnit));
     }
 
     private CurricularUnit findUnit(Long idUnit) {

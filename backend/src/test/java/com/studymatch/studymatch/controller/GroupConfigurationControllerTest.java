@@ -146,6 +146,31 @@ class GroupConfigurationControllerTest {
     }
 
     @Test
+    @DisplayName("GET preference-count returns { count } with the number of students who submitted preferences")
+    void countPreferences() throws Exception {
+        // 3 students of unit 1 already ranked the roles
+        when(service.countPreferences(1L)).thenReturn(3L);
+
+        // The count is sent as { "count": 3 }
+        mockMvc.perform(get(URL + "/preference-count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(3));
+    }
+
+    @Test
+    @DisplayName("GET preference-count returns 404 with { error } when there is no configuration")
+    void countPreferencesNotFound() throws Exception {
+        // Unit 1 has no configuration, so there is nothing to count
+        when(service.countPreferences(1L))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Sem configuração"));
+
+        // The service's 404 reaches the client with its message
+        mockMvc.perform(get(URL + "/preference-count"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Sem configuração"));
+    }
+
+    @Test
     @DisplayName("POST without the number of students returns 400")
     void missingNumberOfStudents() throws Exception {
         expectBadRequest("{\"roles\":[\"A\",\"B\"]}", "O número de alunos é obrigatório");

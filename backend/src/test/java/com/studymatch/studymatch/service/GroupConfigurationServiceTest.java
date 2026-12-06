@@ -145,7 +145,8 @@ class GroupConfigurationServiceTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
                 () -> service.createConfiguration(1L, new GroupConfigurationRequest(2, List.of("A", "B"))));
         assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
-        assertTrue(e.getReason().contains("administrador"));
+        // Since issue #104 the teacher deletes the configuration themselves, so the message says how to change it
+        assertTrue(e.getReason().contains("elimine-a e crie uma nova"));
         verify(configurationRepository, never()).save(any());
     }
 
@@ -186,6 +187,44 @@ class GroupConfigurationServiceTest {
     }
 
     @Test
+    @DisplayName("deleteConfiguration notifies every active student of the unit")
+    void deleteNotifiesStudents() {
+        // Unit 1 has a configuration by roles and three active students
+        GroupConfiguration existing = new GroupConfiguration(unit, 2, List.of("A", "B"));
+        when(configurationRepository.findByCurricularUnitIdUnit(1L)).thenReturn(Optional.of(existing));
+        when(enrollmentService.getStudents(1L)).thenReturn(List.of("111", "222", "333"));
+
+        service.deleteConfiguration(1L);
+
+        // The three students are told that the configuration (with the preferences and groups) was deleted
+        verify(notificationService).notifyConfigurationDeleted(unit, List.of("111", "222", "333"));
+    }
+
+    @Test
+    @DisplayName("countPreferences returns how many students submitted preferences for the configuration")
+    void countPreferences() {
+        // Unit 1 has a configuration; 4 students already ranked its roles
+        GroupConfiguration existing = new GroupConfiguration(unit, 2, List.of("A", "B"));
+        when(configurationRepository.findByCurricularUnitIdUnit(1L)).thenReturn(Optional.of(existing));
+        when(preferenceRepository.countByGroupConfigurationIdConfiguration(existing.getIdConfiguration())).thenReturn(4L);
+
+        // The count is the one of this configuration's preferences
+        assertEquals(4L, service.countPreferences(1L));
+    }
+
+    @Test
+    @DisplayName("countPreferences returns 404 when the unit has no configuration")
+    void countPreferencesNotFound() {
+        // Unit 1 exists but has no configuration
+        when(configurationRepository.findByCurricularUnitIdUnit(1L)).thenReturn(Optional.empty());
+
+        // There is nothing to count: 404, and the preferences are never queried
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.countPreferences(1L));
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
+        verify(preferenceRepository, never()).countByGroupConfigurationIdConfiguration(any());
+    }
+
+    @Test
     @DisplayName("deleteConfiguration returns 404 when the unit has no configuration")
     void deleteNotFound() {
         when(configurationRepository.findByCurricularUnitIdUnit(1L)).thenReturn(Optional.empty());
@@ -193,5 +232,6 @@ class GroupConfigurationServiceTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.deleteConfiguration(1L));
         assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
         verify(configurationRepository, never()).delete(any());
+        verifyNoInteractions(notificationService);
     }
 }

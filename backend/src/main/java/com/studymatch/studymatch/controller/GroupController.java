@@ -49,10 +49,13 @@ public class GroupController {
     }
 
     /**
-     * DELETE /api/units/{idUnit}/groups - administrator: deletes the saved groups (204), or 404 if there are none.
+     * DELETE /api/units/{idUnit}/groups - the administrator or the teacher of the unit (issue #104): deletes the
+     * saved groups and notifies the students (204), or 404 if there are none. The configuration and the
+     * preferences stay, so the groups can be formed again.
      */
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
     public void deleteGroups(@PathVariable Long idUnit) {
         groupService.deleteGroups(idUnit);
     }
