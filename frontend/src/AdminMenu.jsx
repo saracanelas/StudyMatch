@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { createEnrollment, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, setEnrollmentGrade, unenrollStudent } from "./api";
+import { createEnrollment, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, setEnrollmentGrade, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
 import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
+import AdminFormPage from "./pages/AdminFormPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
+import AdminsPage from "./pages/AdminsPage";
 import CatalogPage from "./pages/CatalogPage";
 import CourseFormPage from "./pages/CourseFormPage";
 import GroupConfigurationPage from "./pages/GroupConfigurationPage";
@@ -22,12 +24,12 @@ import UnitFormPage from "./pages/UnitFormPage";
  */
 export default function AdminMenu({ adminEmail, onLogout }) {
     // Open page in the sidebar: "overview" (Visão geral, the home page), "catalog" (Cursos e UCs), "students",
-    // "teachers", "unitStudents", "groups" or "savedGroups"
+    // "teachers", "unitStudents", "groups", "savedGroups" or "admins"
     const [section, setSection] = useState("overview");
-    // Open form: null, or { type: "course" | "unit" | "student"| "teacher", id } (id is null when creating)
+    // Open form: null, or { type: "course" | "unit" | "student" | "teacher" | "admin", id } (id is null when creating)
     const [form, setForm] = useState(null);
 
-    const [data, setData] = useState({ courses: [], units: [], students: [], teachers: [], enrollments: [] });
+    const [data, setData] = useState({ courses: [], units: [], students: [], teachers: [], enrollments: [], admins: [] });
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
     const [lastUpdated, setLastUpdated] = useState(null);
@@ -48,9 +50,9 @@ export default function AdminMenu({ adminEmail, onLogout }) {
     /** Reads everything from the backend again. */
     const reload = useCallback(
         () =>
-            Promise.all([getAllCourses(), getAllCurricularUnits(), getAllStudents(), getAllTeachers(), getAllEnrollments()])
-                .then(([courses, units, students, teachers, enrollments]) => {
-                    setData({ courses, units, students, teachers, enrollments });
+            Promise.all([getAllCourses(), getAllCurricularUnits(), getAllStudents(), getAllTeachers(), getAllEnrollments(), getAllAdmins()])
+                .then(([courses, units, students, teachers, enrollments, admins]) => {
+                    setData({ courses, units, students, teachers, enrollments, admins });
                     setLoadError("");
                     setLastUpdated(new Date());
                 })
@@ -102,7 +104,7 @@ export default function AdminMenu({ adminEmail, onLogout }) {
 
     // ---------- Forms (full pages, without the sidebar) ----------
 
-    const { courses, units, students, teachers, enrollments } = data;
+    const { courses, units, students, teachers, enrollments, admins } = data;
     let formPage = null;
 
     if (form?.type === "course") {
@@ -159,6 +161,16 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                 }}
             />
         );
+    } else if (form?.type === "admin") {
+        formPage = (
+            <AdminFormPage
+                onCancel={() => setForm(null)}
+                onSaved={async () => {
+                    setSection("admins");
+                    await afterSave("Administrador criado. Já pode iniciar sessão com o email e a palavra-passe definidos.");
+                }}
+            />
+        );
     }
     
     return (
@@ -169,7 +181,7 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                     onLogout={onLogout}
                     section={section}
                     onNavigate={setSection}
-                    counts={{ students: students.length, teachers: teachers.length }}
+                    counts={{ students: students.length, teachers: teachers.length, admins: admins.length }}
 
                 >
                     {section === "overview" ? (
@@ -179,6 +191,7 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                             units={units}
                             students={students}
                             teachers={teachers}
+                            admins={admins}
                             isLoading={isLoading}
                             loadError={loadError}
                             onNavigate={setSection}
@@ -200,6 +213,14 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                             onEditCourse={(id) => setForm({ type: "course", id })}
                             onNewUnit={() => setForm({ type: "unit", id: null })}
                             onEditUnit={(id) => setForm({ type: "unit", id })}
+                        />
+                    ) : section === "admins" ? (
+                        <AdminsPage
+                            admins={admins}
+                            currentEmail={adminEmail}
+                            isLoading={isLoading}
+                            loadError={loadError}
+                            onNewAdmin={() => setForm({ type: "admin", id: null })}
                         />
                     ) : section === "teachers" ? (
                         <TeachersPage

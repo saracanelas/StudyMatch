@@ -1,6 +1,6 @@
 import { ShortcutCard } from "../components/UserLayout";
 import { ErrorBanner, PageHeader } from "../components/ui";
-import { BookIcon, CapIcon, GroupsIcon, ShareIcon, TeacherIcon, UsersIcon } from "../components/Icons";
+import { BookIcon, CapIcon, GroupsIcon, ShareIcon, SlidersIcon, TeacherIcon, UsersIcon } from "../components/Icons";
 
 /** "1 curso" / "3 cursos". */
 function plural(count, singular, pluralForm) {
@@ -12,7 +12,7 @@ function plural(count, singular, pluralForm) {
  * "Início" pages of the teacher and the student. The numbers come from the data AdminMenu already loads,
  * so they are only shown once it has finished loading.
  */
-export default function AdminOverviewPage({ firstName, courses, units, students, teachers, isLoading, loadError, onNavigate }) {
+export default function AdminOverviewPage({ firstName, courses, units, students, teachers, admins, isLoading, loadError, onNavigate }) {
     const showStats = !isLoading && !loadError;
 
     const cards = [
@@ -54,6 +54,13 @@ export default function AdminOverviewPage({ firstName, courses, units, students,
             icon: BookIcon,
             title: "Grupos formados",
             description: "Consulte os grupos guardados de cada UC e elimine-os se for preciso.",
+        },
+        {
+            section: "admins",
+            icon: SlidersIcon,
+            title: "Administradores",
+            description: "Consulte quem administra a plataforma e crie novos administradores.",
+            stat: plural(admins.length, "administrador", "administradores"),
         },
     ];
 
