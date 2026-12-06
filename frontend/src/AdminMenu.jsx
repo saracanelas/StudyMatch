@@ -152,23 +152,29 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
     // ---------- Students: activate / deactivate ----------
 
     /**
-     * Asks for confirmation, deactivates the student and confirms it afterwards. The student leaves their units
-     * (and the saved groups); the history is kept: grades, quiz answers and role preferences.
+     * Asks for confirmation (saying which UCs the student leaves), deactivates the student and confirms it
+     * afterwards. The student leaves their UCs and the saved groups; the UCs, grades and preferences are kept but
+     * hidden until the student is activated again.
      */
     async function handleDeactivateStudent(student) {
+        const unitCodes = data.enrollments
+            .filter((enrollment) => enrollment.studentId === student.id)
+            .map((enrollment) => data.units.find((unit) => unit.id === enrollment.unitId)?.code)
+            .filter(Boolean)
+            .join(", ");
+        const leaves = unitCodes ? `Sai das UCs ${unitCodes} e dos grupos.` : "Sai das UCs e dos grupos.";
         const confirmed = window.confirm(
             `Tem a certeza que pretende desativar o estudante ${student.name} (nº ${student.number})?\n\n` +
                 "Deixa de conseguir iniciar sessão e, se tiver uma sessão aberta, perde o acesso. " +
-                "Deixa também de estar inscrito nas UCs e sai dos grupos guardados. " +
-                "O histórico é mantido: notas, respostas ao quiz e preferências de papéis. " +
-                "Pode voltar a ativá-lo mais tarde."
+                `${leaves} As UCs, as notas e as preferências ficam guardadas mas deixam de estar visíveis, ` +
+                "e voltam a aparecer quando o estudante for reativado."
         );
         if (!confirmed) return;
         try {
             await deactivateStudent(student.id);
             showToast(
                 "success",
-                `Estudante ${student.name} desativado. Já não consegue aceder ao sistema e deixou de estar inscrito nas UCs.`
+                `Estudante ${student.name} desativado. ${leaves} O histórico fica guardado e volta a aparecer quando for reativado.`
             );
             await reload();
         } catch (error) {
@@ -176,18 +182,22 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
         }
     }
 
-    /** Asks for confirmation and activates the student again, who is not associated with the units again. */
+    /**
+     * Asks for confirmation and activates the student again. Their UCs, grades and preferences are visible again;
+     * to take part in the groups of a UC, the administrator reactivates them in that UC.
+     */
     async function handleActivateStudent(student) {
         const confirmed = window.confirm(
-            `Ativar o estudante ${student.name} (nº ${student.number})? Volta a conseguir iniciar sessão, ` +
-                "mas não volta a ficar inscrito nas UCs: pode reativá-lo em cada UC em \"Alunos das UCs\"."
+            `Ativar o estudante ${student.name} (nº ${student.number})? Volta a conseguir iniciar sessão e as UCs, ` +
+                "as notas e as preferências voltam a aparecer. Para voltar aos grupos de uma UC, " +
+                "reative-o nessa UC em \"Alunos das UCs\"."
         );
         if (!confirmed) return;
         try {
             await activateStudent(student.id);
             showToast(
                 "success",
-                `Estudante ${student.name} ativado. Para o voltar a inscrever nas UCs, reative-o em "Alunos das UCs".`
+                `Estudante ${student.name} ativado. Para voltar aos grupos de uma UC, reative-o em "Alunos das UCs".`
             );
             await reload();
         } catch (error) {

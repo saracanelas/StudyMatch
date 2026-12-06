@@ -390,8 +390,9 @@ function StudentPanel({
 
                 {!student.active && (
                     <p className="mt-3 rounded-lg bg-page px-3 py-2 text-xs text-muted">
-                        Estudante inativo: não consegue aceder ao sistema e deixou de estar inscrito nas UCs. O
-                        histórico (notas, quiz e preferências) é mantido; ative-o para o voltar a editar e inscrever.
+                        Estudante inativo: não consegue aceder ao sistema e saiu das UCs e dos grupos. As UCs, as
+                        notas e as preferências ficam guardadas mas deixam de estar visíveis, e voltam a aparecer
+                        quando o estudante for reativado.
                     </p>
                 )}
 
@@ -407,82 +408,84 @@ function StudentPanel({
                     {details.join(" · ")}
                 </p>
 
-                <div className="mt-4 grid grid-cols-2 gap-2.5">
-                    <Metric
-                        label="Média (ponderada por ECTS)"
-                        value={formatGrade(student.gradeAverage)}
-                        hint={
-                            graded.length
-                                ? `${graded.length} UC${graded.length === 1 ? "" : "s"} · ${totalEcts} ECTS`
-                                : "Sem notas registadas"
-                        }
-                    />
+                {/* The history of an inactive student (average, UCs, grades) is not shown */}
+                {student.active && (
+                    <div className="mt-4 grid grid-cols-2 gap-2.5">
+                        <Metric
+                            label="Média (ponderada por ECTS)"
+                            value={formatGrade(student.gradeAverage)}
+                            hint={
+                                graded.length
+                                    ? `${graded.length} UC${graded.length === 1 ? "" : "s"} · ${totalEcts} ECTS`
+                                    : "Sem notas registadas"
+                            }
+                        />
 
-                    <Metric
-                        label="UCs inscritas"
-                        value={enrollments.length}
-                        hint={`${enrollments.length - graded.length} por avaliar`}
-                    />
-                </div>
+                        <Metric
+                            label="UCs inscritas"
+                            value={enrollments.length}
+                            hint={`${enrollments.length - graded.length} por avaliar`}
+                        />
+                    </div>
+                )}
             </div>
 
-            <div className="px-4 pt-4">
-                <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold">
-                        {student.active ? "UCs e notas" : "Histórico de UCs e notas"}
-                    </h3>
+            {student.active && (
+                <div className="px-4 pt-4">
+                    <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-semibold">
+                            UCs e notas
+                        </h3>
 
-                    <span className="text-[11px] text-muted">
-                        Só de leitura · as notas são lançadas pelos docentes
-                    </span>
-                </div>
+                        <span className="text-[11px] text-muted">
+                            Só de leitura · as notas são lançadas pelos docentes
+                        </span>
+                    </div>
 
-                {enrollments.length > 0 ? (
-                    <ul className="mt-2">
-                        {enrollments.map((enrollment) => {
-                            const unit = unitsById.get(enrollment.unitId);
+                    {enrollments.length > 0 ? (
+                        <ul className="mt-2">
+                            {enrollments.map((enrollment) => {
+                                const unit = unitsById.get(enrollment.unitId);
 
-                            return (
-                                <li
-                                    key={enrollment.id}
-                                    className="flex items-center gap-3 border-b border-line py-3 last:border-b-0"
-                                >
-                                    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-page text-muted">
-                                        <BookIcon size={16} />
-                                    </span>
+                                return (
+                                    <li
+                                        key={enrollment.id}
+                                        className="flex items-center gap-3 border-b border-line py-3 last:border-b-0"
+                                    >
+                                        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-page text-muted">
+                                            <BookIcon size={16} />
+                                        </span>
 
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[13px] font-medium">
-                                            {unit?.name ?? "UC removida"}
-                                        </p>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-[13px] font-medium">
+                                                {unit?.name ?? "UC removida"}
+                                            </p>
 
-                                        <p className="mt-0.5 text-[11px] text-muted">
-                                            {unit?.code} · {unit?.ects} ECTS
-                                        </p>
-                                    </div>
+                                            <p className="mt-0.5 text-[11px] text-muted">
+                                                {unit?.code} · {unit?.ects} ECTS
+                                            </p>
+                                        </div>
 
-                                    <GradeValue
-                                        grade={enrollment.grade}
-                                        label={`nota de ${unit?.name}`}
-                                    />
+                                        <GradeValue
+                                            grade={enrollment.grade}
+                                            label={`nota de ${unit?.name}`}
+                                        />
 
-                                    {/* The history of an inactive student is read-only */}
-                                    {student.active && (
                                         <RemoveButton
                                             label={`Anular inscrição em ${unit?.name}`}
                                             onClick={() => onUnenroll(enrollment)}
                                         />
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                ) : (
-                    <p className="py-8 text-center text-sm text-muted">
-                        Este estudante ainda não está inscrito em nenhuma UC.
-                    </p>
-                )}
-            </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    ) : (
+                        <p className="py-8 text-center text-sm text-muted">
+                            Este estudante ainda não está inscrito em nenhuma UC.
+                        </p>
+                    )}
+                </div>
+            )}
 
             {/* An inactive student cannot be enrolled (the server refuses it with 409) */}
             {student.active && (
@@ -781,8 +784,11 @@ export default function StudentsPage({
     const selectedUnit =
         units.find((unit) => unit.id === selectedUnitId) ?? units[0];
 
+    // Only active students: the history of the inactive ones is not shown
     const overallAverage = mean(
-        students.map((student) => student.gradeAverage)
+        students
+            .filter((student) => student.active)
+            .map((student) => student.gradeAverage)
     );
 
     const gradedCount = enrollments.filter(
@@ -837,7 +843,9 @@ export default function StudentsPage({
         {
             header: "Média",
             className: "w-[10%] text-center font-semibold",
-            render: (student) => formatGrade(student.gradeAverage),
+            // The average of an inactive student is part of their hidden history
+            render: (student) =>
+                student.active ? formatGrade(student.gradeAverage) : "—",
         },
         {
             header: "Estado",
@@ -1089,7 +1097,7 @@ export default function StudentsPage({
                     <InfoIcon size={14} />
 
                     {isStudentsTab
-                        ? "Selecione um estudante para o inscrever em UCs e consultar as notas. Um estudante inativo não consegue aceder ao sistema, deixa de estar inscrito nas UCs e só pode ser editado depois de ativado."
+                        ? "Selecione um estudante para o inscrever em UCs e consultar as notas. Um estudante inativo não consegue aceder ao sistema e sai das UCs e dos grupos; as UCs, as notas e as preferências ficam guardadas mas só voltam a aparecer quando for reativado."
                         : "Selecione uma UC para consultar as notas de todos os inscritos."}
                 </p>
 
