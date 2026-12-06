@@ -1,9 +1,13 @@
 package com.studymatch.studymatch.security;
 
 import com.studymatch.studymatch.dto.AuthResult;
+import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.Student;
+import com.studymatch.studymatch.model.StudentCurricularUnit;
 import com.studymatch.studymatch.model.UserRole;
 import com.studymatch.studymatch.repository.TeacherRepository;
 import com.studymatch.studymatch.service.EnrollmentService;
+import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +17,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.Optional;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -35,12 +40,14 @@ class AccessControlTest {
     private TeacherRepository teacherRepository;
     private EnrollmentService enrollmentService;
     private AccessControl access;
+    private StudentCurricularUnitRepository enrollmentRepository;
 
     @BeforeEach
     void setUp() {
         teacherRepository = Mockito.mock(TeacherRepository.class);
         enrollmentService = Mockito.mock(EnrollmentService.class);
-        access = new AccessControl(teacherRepository, enrollmentService);
+        enrollmentRepository = Mockito.mock(StudentCurricularUnitRepository.class);
+        access = new AccessControl(teacherRepository, enrollmentService, enrollmentRepository);
     }
 
     @AfterEach
@@ -157,5 +164,31 @@ class AccessControlTest {
         assertFalse(access.isEnrolledInUnit(3L));
 
         verify(enrollmentService, never()).isEnrolled(any(), any());
+    }
+
+    @Test
+    @DisplayName("teachesUnitOfEnrollment is true only when the teacher teaches the unit of the enrollment")
+    void teachesUnitOfEnrollment() {
+        StudentCurricularUnit enrollment = new StudentCurricularUnit(
+                new Student(1L, "2024001", "Ana", "ana@x.pt", 2024),
+                new CurricularUnit(3L, "SQ", "Software Quality"));
+        when(enrollmentRepository.findById(10L)).thenReturn(Optional.of(enrollment));
+        when(teacherRepository.existsByIdTeacherAndCurricularUnits_IdUnit(7L, 3L)).thenReturn(true);
+        logIn(TEACHER);
+
+        assertTrue(access.teachesUnitOfEnrollment(10L));
+    }
+
+    @Test
+    @DisplayName("teachesUnitOfEnrollment is false for the admin, without a session or a missing enrollment")
+    void teachesUnitOfEnrollmentRejected() {
+        assertFalse(access.teachesUnitOfEnrollment(10L));
+
+        logIn(ADMIN);
+        assertFalse(access.teachesUnitOfEnrollment(10L));
+
+        when(enrollmentRepository.findById(99L)).thenReturn(Optional.empty());
+        logIn(TEACHER);
+        assertFalse(access.teachesUnitOfEnrollment(99L));
     }
 }

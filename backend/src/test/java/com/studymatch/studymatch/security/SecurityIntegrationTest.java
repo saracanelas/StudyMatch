@@ -3,11 +3,15 @@ package com.studymatch.studymatch.security;
 import com.studymatch.studymatch.dto.AuthResult;
 import com.studymatch.studymatch.model.Admin;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.Student;
+import com.studymatch.studymatch.model.StudentCurricularUnit;
 import com.studymatch.studymatch.model.Teacher;
 import com.studymatch.studymatch.model.UserRole;
 import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
+import com.studymatch.studymatch.repository.StudentRepository;
+import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,6 +36,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -46,6 +51,9 @@ class SecurityIntegrationTest {
     @Autowired private AdminRepository adminRepository;
     @Autowired private TeacherRepository teacherRepository;
     @Autowired private CurricularUnitRepository unitRepository;
+    @Autowired private StudentRepository studentRepository;
+    @Autowired private StudentCurricularUnitRepository enrollmentRepository;
+
 
     private static RequestPostProcessor as(AuthResult user) {
         return authentication(new UsernamePasswordAuthenticationToken(user, null,
@@ -402,4 +410,18 @@ class SecurityIntegrationTest {
         assertThat(existingSession.getId()).isNotEqualTo(idBeforeLogin);
         mockMvc.perform(get("/api/admin").session(existingSession)).andExpect(status().isOk());
     }
+
+    @Test
+        @DisplayName("O admin vê as notas mas recebe 403 ao alterá-las")
+        void adminReadsGradesButCannotEditThem() throws Exception {
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "NOTA1", "Notas só de leitura"));
+        Student student = studentRepository.save(new Student(null, "NOTA001", "Aluno Notas", "aluno.notas1@studymatch.pt", 2024));
+        StudentCurricularUnit enrollment = enrollmentRepository.save(new StudentCurricularUnit(student, unit));
+
+        mockMvc.perform(get("/api/units/" + unit.getIdUnit() + "/enrollments").with(as(ADMIN)))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/enrollments/" + enrollment.getIdEnrollment() + "/grade").with(as(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
+                .andExpect(status().isForbidden());
+        }
 }

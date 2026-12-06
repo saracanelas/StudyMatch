@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createEnrollment, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, setEnrollmentGrade, unenrollStudent } from "./api";
+import { createEnrollment, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
 import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
@@ -90,12 +90,6 @@ export default function AdminMenu({ adminEmail, onLogout }) {
 
     const handleEnroll = (studentId, unitId) =>
         changeEnrollments(() => createEnrollment(studentId, unitId), "Inscrição registada.");
-
-    const handleSetGrade = (enrollment, grade) =>
-        changeEnrollments(
-            () => setEnrollmentGrade(enrollment.id, grade),
-            grade === null ? "Nota removida." : "Nota guardada. A média do estudante foi atualizada."
-        );
 
     const handleUnenroll = (enrollment) =>
         changeEnrollments(() => unenrollStudent(enrollment.id), "Inscrição anulada.");
@@ -257,7 +251,6 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                             onNewStudent={() => setForm({ type: "student", id: null })}
                             onEditStudent={(id) => setForm({ type: "student", id })}
                             onEnroll={handleEnroll}
-                            onSetGrade={handleSetGrade}
                             onUnenroll={handleUnenroll}
                             onLoadError={handleLoadError}
                         />
