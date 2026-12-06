@@ -15,7 +15,7 @@ different things, so it is the teacher who chooses the mode.
 ### Configuration
 
 ```
-POST /api/units/{idUnit}/group-configuration
+POST /api/assignments/{idAssignment}/group-configuration
 { "numberOfStudents": 5, "mode": "COLD_START" }
 ```
 
@@ -23,7 +23,7 @@ POST /api/units/{idUnit}/group-configuration
 are). The configuration is final, like the one with roles. The students of the unit are notified that the groups
 will be formed from the initial quiz (instead of being asked to rank roles); role preferences are refused with 409
 for a cold start unit, and the role preferences page only lists the units configured by roles
-(`GET /api/students/{studentNumber}/units?mode=ROLES`); the "my group" page still lists every open unit.
+(`GET /api/students/{studentNumber}/assignments?mode=ROLES`); the "my group" page still lists every open unit.
 
 ### Profiles
 
@@ -79,7 +79,7 @@ Every other profile is spread so that each group has as many different profiles 
 ### Endpoint
 
 ```
-GET /api/units/{idUnit}/cold-start-distribution
+GET /api/assignments/{idAssignment}/cold-start-distribution
 ```
 
 Calculated on every request and **not saved** (like `/role-distribution`). For the teacher and the administrator
@@ -113,9 +113,9 @@ The groups use the same format as the role distribution: `role` holds the profil
 
 ### Saving and consulting
 
-The groups are saved and read exactly like the others (issue #55): `POST /api/units/{idUnit}/groups` forms them
+The groups are saved and read exactly like the others (issue #55): `POST /api/assignments/{idAssignment}/groups` forms them
 with the mode of the configuration and saves them, and the profile is saved in the `role` of each member.
-`GET /api/units/{idUnit}/groups` (teacher / administrator) shows the profiles; the student endpoint
-`GET /api/units/{idUnit}/groups/students/{studentNumber}` only returns the number and name of each colleague,
+`GET /api/assignments/{idAssignment}/groups` (teacher / administrator) shows the profiles; the student endpoint
+`GET /api/assignments/{idAssignment}/groups/students/{studentNumber}` only returns the number and name of each colleague,
 so **profiles, like roles, are never shown to students**.
 `/role-distribution` answers 409 for a cold start unit, because it has no roles.

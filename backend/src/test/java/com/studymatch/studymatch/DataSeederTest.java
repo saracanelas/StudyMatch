@@ -1,6 +1,9 @@
 package com.studymatch.studymatch;
 
+import com.studymatch.studymatch.model.AssignmentStatus;
 import com.studymatch.studymatch.model.Course;
+import com.studymatch.studymatch.model.Group;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.model.Student;
@@ -8,12 +11,15 @@ import com.studymatch.studymatch.model.StudentCurricularUnit;
 import com.studymatch.studymatch.model.Teacher;
 import com.studymatch.studymatch.repository.CourseRepository;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
+import com.studymatch.studymatch.repository.GroupRepository;
 import com.studymatch.studymatch.repository.RolePreferenceRepository;
 import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
 import com.studymatch.studymatch.repository.UnitEnrollmentRepository;
+import com.studymatch.studymatch.service.AcademicYears;
 import com.studymatch.studymatch.service.GradeAverageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,8 +46,10 @@ class DataSeederTest {
     @Autowired private StudentRepository studentRepository;
     @Autowired private StudentCurricularUnitRepository studentUnitRepository;
     @Autowired private UnitEnrollmentRepository unitEnrollmentRepository;
+    @Autowired private GroupAssignmentRepository assignmentRepository;
     @Autowired private GroupConfigurationRepository configurationRepository;
     @Autowired private RolePreferenceRepository preferenceRepository;
+    @Autowired private GroupRepository groupRepository;
     @Autowired private PlatformTransactionManager transactionManager;
 
     private DataSeeder seeder;
@@ -49,20 +57,37 @@ class DataSeederTest {
     @BeforeEach
     void setUp() {
         seeder = new DataSeeder(courseRepository, unitRepository, teacherRepository, studentRepository,
-                studentUnitRepository, unitEnrollmentRepository, configurationRepository, preferenceRepository,
-                transactionManager);
+                studentUnitRepository, unitEnrollmentRepository, assignmentRepository, configurationRepository,
+                preferenceRepository, groupRepository, transactionManager);
     }
+
+    /** The current academic year, the one of the seeded enrollments and assignments. */
+    private static final String YEAR = AcademicYears.current();
 
     private Long unitId(String code) {
         return unitRepository.findByCodeUnit(code).getIdUnit();
     }
 
+    /** The assignments of a unit in an academic year, oldest first. */
+    private List<GroupAssignment> assignmentsOf(String code, String academicYear) {
+        return assignmentRepository.findByCurricularUnitIdUnitAndAcademicYearOrderByCreatedAtAscIdAssignmentAsc(
+                unitId(code), academicYear);
+    }
+
+    /** The configuration of the unit's assignment in the current academic year. */
     private GroupConfiguration configurationOf(String code) {
-        return configurationRepository.findByCurricularUnitIdUnit(unitId(code)).orElseThrow();
+        return configurationRepository.findByAssignmentIdAssignment(assignmentsOf(code, YEAR).get(0).getIdAssignment())
+                .orElseThrow();
+    }
+
+    /** True if the student is actively enrolled in the unit in the current academic year. */
+    private boolean enrolledThisYear(Long idUnit, String studentNumber) {
+        return unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndAcademicYearAndActiveTrue(
+                idUnit, studentNumber, YEAR);
     }
 
     @Test
-    @DisplayName("seed creates courses, units, teachers, 30+ students and a group configuration per unit")
+    @DisplayName("seed creates courses, units, teachers, 30+ students and a configured assignment per unit")
     void seedCreatesData() {
         assertTrue(seeder.seed());
 
@@ -71,7 +96,9 @@ class DataSeederTest {
         assertEquals(4, teacherRepository.count());
         assertEquals(DataSeeder.STUDENT_COUNT, studentRepository.count());
         assertTrue(studentRepository.count() >= 30);
-        assertEquals(7, configurationRepository.count());
+        // One configured assignment per unit this year, plus the archived one of ES last year
+        assertEquals(8, assignmentRepository.count());
+        assertEquals(8, configurationRepository.count());
         assertEquals(5, courseRepository.findByCodeCourse("LEI").getCurricularUnits().size());
         assertEquals(3, courseRepository.findByCodeCourse("EGI").getCurricularUnits().size());
         assertTrue(teacherRepository.findAll().stream().allMatch(t -> !t.getCurricularUnits().isEmpty()));
@@ -103,11 +130,11 @@ class DataSeederTest {
             assertEquals(GradeAverageService.weightedAverage(enrollments), student.getGradeAverage(),
                     "average of " + student.getNumberStudent());
             for (StudentCurricularUnit enrollment : enrollments) {
-                assertTrue(unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(
-                        enrollment.getCurricularUnit().getIdUnit(), student.getNumberStudent()));
+                assertTrue(enrolledThisYear(enrollment.getCurricularUnit().getIdUnit(), student.getNumberStudent()));
             }
         }
-        assertEquals(studentUnitRepository.count(), unitEnrollmentRepository.count());
+        // This year: one unit enrollment per Student_CU row; last year: the students of the archived ES assignment
+        assertEquals(studentUnitRepository.count() + DataSeeder.ARCHIVED_STUDENTS, unitEnrollmentRepository.count());
     }
 
     @Test
@@ -133,7 +160,8 @@ class DataSeederTest {
     void groupEdgeCases() {
         seeder.seed();
         GroupConfiguration es = configurationOf("ES");
-        long studentsInEs = unitEnrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(unitId("ES"));
+        long studentsInEs = unitEnrollmentRepository.countByCurricularUnitIdUnitAndAcademicYearAndActiveTrue(
+                unitId("ES"), YEAR);
         List<RolePreference> preferences = preferenceRepository.findByGroupConfigurationIdConfiguration(es.getIdConfiguration());
 
         assertNotEquals(0, studentsInEs % es.getNumberOfStudents());
@@ -154,12 +182,13 @@ class DataSeederTest {
             Set<String> roles = Set.copyOf(preference.getGroupConfiguration().getRoles());
             assertEquals(roles.size(), preference.getRankedRoles().size());
             assertEquals(roles, Set.copyOf(preference.getRankedRoles()));
-            assertTrue(unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(
-                    preference.getIdUnit(), preference.getStudentNumber()));
+            assertTrue(enrolledThisYear(preference.getIdUnit(), preference.getStudentNumber()));
         }
         for (GroupConfiguration configuration : configurationRepository.findAll()) {
             assertEquals(configuration.getNumberOfStudents(), configuration.getRoles().size());
-            assertTrue(unitEnrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(configuration.getIdUnit())
+            // Enough students in the year of the configuration's assignment for one group
+            assertTrue(unitEnrollmentRepository.countByCurricularUnitIdUnitAndAcademicYearAndActiveTrue(
+                    configuration.getIdUnit(), configuration.getAssignment().getAcademicYear())
                     >= configuration.getNumberOfStudents());
         }
     }
@@ -174,8 +203,8 @@ class DataSeederTest {
         for (int index = 25; index <= DataSeeder.STUDENT_COUNT; index++) {
             Student student = studentRepository.findByNumberStudent(DataSeeder.studentNumber(index));
             assertEquals("EGI", student.getCourse().getCodeCourse());
-            assertEquals(index <= 31, unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(
-                    unitId("ES"), student.getNumberStudent()), "ES enrollment of " + student.getNumberStudent());
+            assertEquals(index <= 31, enrolledThisYear(unitId("ES"), student.getNumberStudent()),
+                    "ES enrollment of " + student.getNumberStudent());
         }
     }
 
@@ -189,5 +218,50 @@ class DataSeederTest {
                 .filter(units -> units.stream().anyMatch(u -> u.getCodeUnit().equals("ES")))
                 .count();
         assertEquals(2, teachersOfEs);
+    }
+
+    @Test
+    @DisplayName("every unit has an open \"Projeto 1\" this year, created by one of its teachers")
+    void currentAssignments() {
+        seeder.seed();
+
+        for (String code : List.of("ES", "BD", "PW", "IA", "MD", "GP", "LOG")) {
+            // Exactly one assignment this year, open, named "Projeto 1"
+            List<GroupAssignment> assignments = assignmentsOf(code, YEAR);
+            assertEquals(1, assignments.size(), code);
+            GroupAssignment assignment = assignments.get(0);
+            assertEquals(DataSeeder.ASSIGNMENT_NAME, assignment.getName());
+            assertEquals(AssignmentStatus.OPEN, assignment.getStatus());
+            // Created by a teacher who teaches the unit, and no groups formed yet
+            assertTrue(assignment.getCreatedBy().getCurricularUnits().stream()
+                    .anyMatch(unit -> unit.getCodeUnit().equals(code)), code);
+            assertTrue(groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(assignment.getIdAssignment()).isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("ES has an archived assignment last year, with its groups formed with that year's students")
+    void archivedAssignmentOfLastYear() {
+        seeder.seed();
+        String lastYear = AcademicYears.previous(YEAR);
+
+        // Only ES has an assignment last year, and it is archived
+        List<GroupAssignment> archived = assignmentsOf(DataSeeder.ARCHIVED_UNIT, lastYear);
+        assertEquals(1, archived.size());
+        assertEquals(AssignmentStatus.ARCHIVED, archived.get(0).getStatus());
+        assertTrue(assignmentsOf("BD", lastYear).isEmpty());
+
+        // 16 students in groups of 4 (the ES group size): 4 full groups, numbered 1 to 4
+        List<Group> groups = groupRepository.findByAssignmentIdAssignmentOrderByGroupNumber(archived.get(0).getIdAssignment());
+        assertEquals(List.of(1, 2, 3, 4), groups.stream().map(Group::getGroupNumber).toList());
+        assertTrue(groups.stream().allMatch(group -> group.getMembers().size() == 4));
+        // Every member was enrolled in ES that year, and has the role of their place
+        for (Group group : groups) {
+            group.getMembers().forEach(member -> {
+                assertTrue(unitEnrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndAcademicYearAndActiveTrue(
+                        unitId("ES"), member.getStudentNumber(), lastYear), member.getStudentNumber());
+                assertNotNull(member.getRole());
+            });
+        }
     }
 }

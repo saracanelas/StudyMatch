@@ -57,34 +57,43 @@ public class SecurityConfig {
                 .requestMatchers("/api/teachers/**").hasRole(ADMIN)
 
                 // Course units and their students
-                .requestMatchers(HttpMethod.GET, "/api/units/*/roles").hasAnyRole(ADMIN, TEACHER, STUDENT)
                 .requestMatchers(HttpMethod.GET, "/api/units/*/students").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/units/*/students/**").hasRole(ADMIN)
                 // Enrolled students with their grades: ADMIN reads all; teachers only in the units they teach
                 // (checked with @PreAuthorize)
                 .requestMatchers(HttpMethod.GET, "/api/units/*/enrollments").hasAnyRole(ADMIN, TEACHER)
                 .requestMatchers("/api/units/*/enrollments").hasRole(ADMIN)
-                .requestMatchers("/api/units/*/role-distribution").hasRole(ADMIN)
-                // Cold start preview: teachers only for the units they teach (checked with @PreAuthorize)
-                .requestMatchers(HttpMethod.GET, "/api/units/*/cold-start-distribution").hasAnyRole(ADMIN, TEACHER)
+                // Group assignments of a unit (issue #115): only the teacher of the unit creates them; the
+                // administrator consults them (teachers only for the units they teach, checked with @PreAuthorize)
+                .requestMatchers(HttpMethod.GET, "/api/units/*/assignments").hasAnyRole(ADMIN, TEACHER)
+                .requestMatchers(HttpMethod.POST, "/api/units/*/assignments").hasRole(TEACHER)
                 .requestMatchers("/api/units", "/api/units/*").hasRole(ADMIN)
 
-                // Group configuration
-                // (teachers only in the units they teach, checked with @PreAuthorize)
-                .requestMatchers(HttpMethod.GET, "/api/units/*/group-configuration",
-                                 "/api/units/*/group-configuration/preference-count").hasAnyRole(ADMIN, TEACHER)
-                .requestMatchers(HttpMethod.POST, "/api/units/*/group-configuration").hasRole(TEACHER)
-                .requestMatchers(HttpMethod.DELETE, "/api/units/*/group-configuration").hasAnyRole(ADMIN, TEACHER)
+                // One assignment: students too, only of their units in the assignment's year (checked with
+                // @PreAuthorize); only the teacher of the unit renames or archives it
+                .requestMatchers(HttpMethod.GET, "/api/assignments/*", "/api/assignments/*/roles")
+                        .hasAnyRole(ADMIN, TEACHER, STUDENT)
+                .requestMatchers(HttpMethod.PATCH, "/api/assignments/*").hasRole(TEACHER)
+                .requestMatchers("/api/assignments/*/role-distribution").hasRole(ADMIN)
+                // Cold start preview: teachers only for the units they teach (checked with @PreAuthorize)
+                .requestMatchers(HttpMethod.GET, "/api/assignments/*/cold-start-distribution").hasAnyRole(ADMIN, TEACHER)
 
-                // Groups
-                .requestMatchers(HttpMethod.GET, "/api/units/*/groups/students/*").hasRole(STUDENT)
-                .requestMatchers(HttpMethod.GET, "/api/units/*/groups").hasAnyRole(ADMIN, TEACHER)
-                .requestMatchers(HttpMethod.POST, "/api/units/*/groups").hasRole(TEACHER)
-                .requestMatchers(HttpMethod.DELETE, "/api/units/*/groups").hasAnyRole(ADMIN, TEACHER)
+                // Group configuration of an assignment
+                // (teachers only in the units they teach, checked with @PreAuthorize)
+                .requestMatchers(HttpMethod.GET, "/api/assignments/*/group-configuration",
+                                 "/api/assignments/*/group-configuration/preference-count").hasAnyRole(ADMIN, TEACHER)
+                .requestMatchers(HttpMethod.POST, "/api/assignments/*/group-configuration").hasRole(TEACHER)
+                .requestMatchers(HttpMethod.DELETE, "/api/assignments/*/group-configuration").hasAnyRole(ADMIN, TEACHER)
+
+                // Groups of an assignment
+                .requestMatchers(HttpMethod.GET, "/api/assignments/*/groups/students/*").hasRole(STUDENT)
+                .requestMatchers(HttpMethod.GET, "/api/assignments/*/groups").hasAnyRole(ADMIN, TEACHER)
+                .requestMatchers(HttpMethod.POST, "/api/assignments/*/groups").hasRole(TEACHER)
+                .requestMatchers(HttpMethod.DELETE, "/api/assignments/*/groups").hasAnyRole(ADMIN, TEACHER)
 
                 // Student area (also checked with @PreAuthorize: students can only access their own data)
-                .requestMatchers("/api/units/*/role-preferences/*").hasRole(STUDENT)
-                .requestMatchers("/api/students/*/units", "/api/students/*/quiz","/api/students/*/grades",
+                .requestMatchers("/api/assignments/*/role-preferences/*").hasRole(STUDENT)
+                .requestMatchers("/api/students/*/assignments", "/api/students/*/quiz","/api/students/*/grades",
                                  "/api/students/*/notifications/**").hasRole(STUDENT)
 
                 // Student management 

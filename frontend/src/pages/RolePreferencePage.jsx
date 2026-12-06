@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
 import {
+    ASSIGNMENT_STATUS,
     GROUP_MODES,
     getAvailableRoles,
     getNotifications,
-    getOpenUnitsForStudent,
     getRolePreference,
+    getStudentAssignments,
     markNotificationAsRead,
     submitRolePreference,
 } from "../api";
 import { Button, Card, CountPill, ErrorBanner, Notice, PageHeader, SectionTitle, SelectField } from "../components/ui";
 import { cx } from "../components/cx";
 import { BellIcon, CheckIcon, ChevronDownIcon, InfoIcon } from "../components/Icons";
+import { assignmentLabel } from "../components/assignments";
 
 /** Returns a copy of `list` with the item at `from` moved to position `to`. */
 function moveItem(list, from, to) {
@@ -21,15 +23,16 @@ function moveItem(list, from, to) {
 }
 
 /**
- * Questionnaire where a student orders the roles of an assignment from most to least wanted.
- * The student only sees the units they belong to whose group configuration is open, and their notifications.
- * `studentNumber` is always the one of the logged-in student.
+ * Questionnaire where a student orders the roles of a group assignment (trabalho) from most to least wanted.
+ * The student only sees the assignments by roles of this academic year, of the units they belong to, and their
+ * notifications. Each assignment has its own preferences. Once the groups of an assignment are formed the
+ * preferences can only be seen. `studentNumber` is always the one of the logged-in student.
  */
 export default function RolePreferencePage({ studentNumber, onNotify }) {
     const [isLoadingStudent, setIsLoadingStudent] = useState(true);
-    const [units, setUnits] = useState([]);
+    const [assignments, setAssignments] = useState([]);
     const [notifications, setNotifications] = useState([]);
-    const [selectedUnitId, setSelectedUnitId] = useState("");
+    const [selectedId, setSelectedId] = useState("");
     const [availableRoles, setAvailableRoles] = useState([]);
     const [ranking, setRanking] = useState(null); // null until the questionnaire is opened
     const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -37,13 +40,15 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
     const [error, setError] = useState("");
 
     const unreadCount = notifications.filter((notification) => !notification.read).length;
+    const selected = assignments.find((assignment) => String(assignment.idAssignment) === String(selectedId));
+    const groupsFormed = selected?.status === ASSIGNMENT_STATUS.GROUPS_FORMED;
 
     useEffect(() => {
         let cancelled = false;
-        Promise.all([getOpenUnitsForStudent(studentNumber, GROUP_MODES.ROLES), getNotifications(studentNumber)])
-            .then(([openUnits, studentNotifications]) => {
+        Promise.all([getStudentAssignments(studentNumber, GROUP_MODES.ROLES), getNotifications(studentNumber)])
+            .then(([studentAssignments, studentNotifications]) => {
                 if (cancelled) return;
-                setUnits(openUnits);
+                setAssignments(studentAssignments);
                 setNotifications(studentNotifications);
             })
             .catch((err) => { if (!cancelled) setError(err.message); })
@@ -61,14 +66,14 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
     }
 
     /** Loads the roles of the assignment and the ranking the student already submitted, if any. */
-    async function handleOpenUnit(unitId) {
-        setSelectedUnitId(unitId);
+    async function handleOpenAssignment(assignmentId) {
+        setSelectedId(assignmentId);
         setError("");
         setRanking(null);
-        if (!unitId) return;
+        if (!assignmentId) return;
         try {
-            const roles = await getAvailableRoles(unitId);
-            const savedRanking = await getRolePreference(unitId, studentNumber);
+            const roles = await getAvailableRoles(assignmentId);
+            const savedRanking = await getRolePreference(assignmentId, studentNumber);
             // Use the saved order only if it still matches the current roles of the assignment
             const savedIsCurrent =
                 savedRanking && savedRanking.length === roles.length && roles.every((role) => savedRanking.includes(role));
@@ -76,7 +81,7 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
             setRanking(savedIsCurrent ? savedRanking : roles);
             setHasSubmitted(Boolean(savedRanking));
             if (savedRanking && !savedIsCurrent) {
-                setError("As roles do trabalho mudaram desde a última submissão. Ordene-as de novo.");
+                setError("As roles do trabalho mudaram desde a última submissão. Ordena-as de novo.");
             }
         } catch (err) {
             setError(err.message);
@@ -93,11 +98,11 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
     /** Checks that every role appears exactly once; returns an error message or null. */
     function validate() {
         if (new Set(ranking).size !== ranking.length) {
-            return "Não pode haver roles repetidas";
+            return "Não podes repetir roles";
         }
         const missing = availableRoles.filter((role) => !ranking.includes(role));
         if (missing.length > 0 || ranking.length !== availableRoles.length) {
-            return `Tem de ordenar todas as roles${missing.length ? `: faltam ${missing.join(", ")}` : ""}`;
+            return `Tens de ordenar todas as roles${missing.length ? `: faltam ${missing.join(", ")}` : ""}`;
         }
         return null;
     }
@@ -107,7 +112,7 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
         setError(validationError ?? "");
         if (validationError) return;
         try {
-            const saved = await submitRolePreference(selectedUnitId, studentNumber, ranking);
+            const saved = await submitRolePreference(selectedId, studentNumber, ranking);
             setRanking(saved);
             onNotify("success", hasSubmitted ? "Preferências atualizadas com sucesso." : "Preferências submetidas com sucesso.");
             setHasSubmitted(true);
@@ -122,13 +127,14 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
         <div className="mx-auto max-w-[1180px]">
             <PageHeader
                 title="Preferências de roles"
+                description="Em cada trabalho de grupo, ordena as roles da que mais queres para a que menos queres."
             />
 
             <div className="mt-4">
                 <ErrorBanner message={error} />
             </div>
 
-            {isLoadingStudent && <p className="py-12 text-center text-sm text-muted">A carregar os seus dados…</p>}
+            {isLoadingStudent && <p className="py-12 text-center text-sm text-muted">A carregar os teus dados…</p>}
 
             {!isLoadingStudent && (
                 <div className="mt-2 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
@@ -170,19 +176,19 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
                     </Card>
 
                     <Card className="space-y-5">
-                        {units.length === 0 ? (
-                            <Notice icon={InfoIcon}>Não tem nenhuma unidade curricular com a configuração de grupos aberta.</Notice>
+                        {assignments.length === 0 ? (
+                            <Notice icon={InfoIcon}>Não tens nenhum trabalho de grupo com roles para ordenar.</Notice>
                         ) : (
                             <SelectField
-                                label="Unidade curricular"
-                                hint="Só aparecem as UCs com a configuração de grupos aberta."
-                                value={selectedUnitId}
-                                onChange={(event) => handleOpenUnit(event.target.value)}
+                                label="Trabalho"
+                                hint="Só aparecem os trabalhos deste ano letivo com a configuração de grupos por roles."
+                                value={selectedId}
+                                onChange={(event) => handleOpenAssignment(event.target.value)}
                             >
-                                <option value="">Escolha uma unidade curricular</option>
-                                {units.map((unit) => (
-                                    <option key={unit.id} value={unit.id}>
-                                        {unit.code} · {unit.name}
+                                <option value="">Escolhe um trabalho</option>
+                                {assignments.map((assignment) => (
+                                    <option key={assignment.idAssignment} value={assignment.idAssignment}>
+                                        {assignmentLabel(assignment)}
                                     </option>
                                 ))}
                             </SelectField>
@@ -191,10 +197,16 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
                         {ranking && (
                             <>
                                 <SectionTitle
-                                    title="Ordene as roles"
+                                    title="Ordena as roles"
                                     aside={hasSubmitted ? "Já submetido" : "Por submeter"}
-                                    description="Da que mais quer (1) para a que menos quer. Arraste ou use as setas."
+                                    description="Da que mais queres (1) para a que menos queres. Arrasta ou usa as setas."
                                 />
+                                {groupsFormed && (
+                                    <Notice icon={InfoIcon}>
+                                        Os grupos deste trabalho já foram formados: as tuas preferências já não podem ser
+                                        alteradas. Vê o teu grupo em “O meu grupo”.
+                                    </Notice>
+                                )}
                                 <ol className="space-y-2">
                                     {ranking.map((role, index) => (
                                         <li
@@ -240,7 +252,7 @@ export default function RolePreferencePage({ studentNumber, onNotify }) {
                                     ))}
                                 </ol>
                                 <div className="flex justify-end border-t border-line pt-5">
-                                    <Button variant="primary" onClick={handleSubmit}>
+                                    <Button variant="primary" onClick={handleSubmit} disabled={groupsFormed}>
                                         <CheckIcon size={16} strokeWidth={2.4} /> {hasSubmitted ? "Atualizar preferências" : "Submeter preferências"}
                                     </Button>
                                 </div>

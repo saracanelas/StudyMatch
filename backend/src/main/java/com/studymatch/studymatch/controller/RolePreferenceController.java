@@ -12,11 +12,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import java.util.List;
 
 /**
- * Role preferences of the students for the assignment (group configuration) of a curricular unit.
+ * Role preferences of the students for a group assignment (issue #115).
  * Errors (400 / 404) are turned into { "error": message } by {@link ApiErrorHandler}.
  */
 @RestController
-@RequestMapping("/api/units/{idUnit}")
+@RequestMapping("/api/assignments/{idAssignment}")
 public class RolePreferenceController {
 
     private final RolePreferenceService rolePreferenceService;
@@ -29,33 +29,35 @@ public class RolePreferenceController {
     }
 
     /**
-     * GET /api/units/{idUnit}/roles - lists the roles of the assignment, or 404 if it has no configuration.
+     * GET /api/assignments/{idAssignment}/roles - lists the roles of the assignment, or 404 if it has no configuration.
      */
     @GetMapping("/roles")
-    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit) or @access.isEnrolledInUnit(#idUnit)")
-    public List<String> getAvailableRoles(@PathVariable Long idUnit) {
-        return rolePreferenceService.getAvailableRoles(idUnit);
+    @PreAuthorize("hasRole('ADMIN') or @access.teachesAssignment(#idAssignment)"
+            + " or @access.isEnrolledInAssignment(#idAssignment)")
+    public List<String> getAvailableRoles(@PathVariable Long idAssignment) {
+        return rolePreferenceService.getAvailableRoles(idAssignment);
     }
 
     /**
-     * GET /api/units/{idUnit}/role-preferences/{studentNumber} - returns the student's ranking, or 404.
+     * GET /api/assignments/{idAssignment}/role-preferences/{studentNumber} - returns the student's ranking, or 404.
      */
     @GetMapping("/role-preferences/{studentNumber}")
     @PreAuthorize("@access.isOwnStudentNumber(#studentNumber)")
-    public RolePreference getPreference(@PathVariable Long idUnit, @PathVariable String studentNumber) {
-        return rolePreferenceService.getPreference(idUnit, studentNumber);
+    public RolePreference getPreference(@PathVariable Long idAssignment, @PathVariable String studentNumber) {
+        return rolePreferenceService.getPreference(idAssignment, studentNumber);
     }
 
     /**
-     * PUT /api/units/{idUnit}/role-preferences/{studentNumber} - submits (201) or updates (200) the ranking.
+     * PUT /api/assignments/{idAssignment}/role-preferences/{studentNumber} - submits (201) or updates (200) the
+     * ranking; 409 once the groups are formed or the assignment is archived.
      */
     @PutMapping("/role-preferences/{studentNumber}")
     @PreAuthorize("@access.isOwnStudentNumber(#studentNumber)")
-    public ResponseEntity<RolePreference> submitPreference(@PathVariable Long idUnit,
+    public ResponseEntity<RolePreference> submitPreference(@PathVariable Long idAssignment,
                                                            @PathVariable String studentNumber,
                                                            @Valid @RequestBody RolePreferenceRequest request) {
         RolePreferenceService.SubmitResult result =
-                rolePreferenceService.submitPreference(idUnit, studentNumber, request.trimmedRoles());
+                rolePreferenceService.submitPreference(idAssignment, studentNumber, request.trimmedRoles());
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.preference());
     }
 }

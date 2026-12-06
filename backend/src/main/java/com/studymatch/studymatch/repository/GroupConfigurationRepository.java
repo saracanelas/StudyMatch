@@ -1,7 +1,6 @@
 package com.studymatch.studymatch.repository;
 
 import com.studymatch.studymatch.model.GroupConfiguration;
-import com.studymatch.studymatch.model.GroupFormationMode;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
@@ -9,17 +8,12 @@ import java.util.Optional;
 public interface GroupConfigurationRepository extends JpaRepository<GroupConfiguration, Long> {
 
     /**
-     * Returns the group configuration of the given curricular unit, if it has one.
+     * Returns the group configuration of the given assignment, if it has one.
      */
-    Optional<GroupConfiguration> findByCurricularUnitIdUnit(Long idUnit);
+    Optional<GroupConfiguration> findByAssignmentIdAssignment(Long idAssignment);
 
     /**
-     * Returns true if the curricular unit has a group configuration (i.e. it is open to students).
+     * Returns true if the assignment has a group configuration.
      */
-    boolean existsByCurricularUnitIdUnit(Long idUnit);
-
-    /**
-     * Returns true if the curricular unit has a group configuration in the given mode.
-     */
-    boolean existsByCurricularUnitIdUnitAndMode(Long idUnit, GroupFormationMode mode);
+    boolean existsByAssignmentIdAssignment(Long idAssignment);
 }

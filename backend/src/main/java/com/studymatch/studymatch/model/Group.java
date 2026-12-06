@@ -7,13 +7,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A group formed for a curricular unit and saved as the final result of the distribution (issue #55).
+ * A group formed for a group assignment and saved as the final result of the distribution (issues #55, #115).
  * Its members, with the role each one got, are {@link StudentGroup} rows, removed together with the group.
  * The table is called unit_groups because GROUPS is a reserved word in MySQL 8.
  */
 @Entity
 @Table(name = "unit_groups",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"id_unit", "group_number"}))
+        uniqueConstraints = @UniqueConstraint(columnNames = {"id_assignment", "group_number"}))
 public class Group {
 
     @Id
@@ -21,8 +21,8 @@ public class Group {
     private Long idGroup;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name = "id_unit", nullable = false)
-    private CurricularUnit curricularUnit;
+    @JoinColumn(name = "id_assignment", nullable = false)
+    private GroupAssignment assignment;
 
     // 1, 2, 3... in the order the algorithm returned the groups
     @Column(name = "group_number", nullable = false)
@@ -45,10 +45,10 @@ public class Group {
     public Group() {}
 
     /**
-     * Creates group number {@code groupNumber} of the given unit, still without members.
+     * Creates group number {@code groupNumber} of the given assignment, still without members.
      */
-    public Group(CurricularUnit curricularUnit, int groupNumber, Double gradeAverage) {
-        this.curricularUnit = curricularUnit;
+    public Group(GroupAssignment assignment, int groupNumber, Double gradeAverage) {
+        this.assignment = assignment;
         this.groupNumber = groupNumber;
         this.gradeAverage = gradeAverage;
         this.createdAt = LocalDateTime.now();
@@ -64,7 +64,10 @@ public class Group {
 
     public Long getIdGroup() { return idGroup; }
 
-    public CurricularUnit getCurricularUnit() { return curricularUnit; }
+    public GroupAssignment getAssignment() { return assignment; }
+
+    /** The unit of the assignment. */
+    public CurricularUnit getCurricularUnit() { return assignment.getCurricularUnit(); }
 
     public int getGroupNumber() { return groupNumber; }
 

@@ -3,10 +3,10 @@ package com.studymatch.studymatch.dto;
 import java.util.List;
 
 /**
- * Response of GET /api/units/{idUnit}/role-distribution: how the students of a curricular unit were
- * split by role and the groups formed from it. For the administrator only, because it shows the roles.
+ * Response of GET /api/assignments/{idAssignment}/role-distribution: how the students of a group assignment
+ * were split by role and the groups formed from it. For the administrator only, because it shows the roles.
  *
- * @param idUnit                     the id of the curricular unit
+ * @param idAssignment               the id of the group assignment
  * @param numberOfStudents           how many students the unit has
  * @param groupSize                  the number of students per group set by the teacher
  * @param numberOfGroups             how many groups were formed
@@ -16,7 +16,7 @@ import java.util.List;
  * @param groups                     the groups formed, starting at group 1
  */
 public record RoleDistributionResponse(
-        Long idUnit,
+        Long idAssignment,
         int numberOfStudents,
         int groupSize,
         int numberOfGroups,
