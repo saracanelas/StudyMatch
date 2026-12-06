@@ -83,6 +83,15 @@ const teacherToApi = (teacher) => ({
     ...(teacher.password ? { password: teacher.password } : {}),
 });
 
+/** Enrollment of a student in a unit: { id, studentId, unitId, grade, student }. */
+const enrollmentFromApi = (enrollment) => ({
+    id: enrollment.idEnrollment,
+    studentId: enrollment.student?.idStudent,
+    unitId: enrollment.curricularUnit?.idUnit,
+    grade: enrollment.cuGrade ?? null,
+    student: enrollment.student ? studentFromApi(enrollment.student) : null,
+});
+
 /**
  * Enrollment as sent by the endpoints of a unit (list of the unit and grading): the student only has name and number.
  * Same shape as enrollmentFromApi, so the pages do not change.
