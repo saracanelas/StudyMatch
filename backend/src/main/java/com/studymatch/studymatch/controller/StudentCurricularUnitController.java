@@ -63,6 +63,20 @@ public class StudentCurricularUnitController {
     }
 
     /**
+     * GET /api/students/{studentNumber}/grades - "Minhas UCs": the units the logged-in student is enrolled in,
+     * with their grades. Read only, and a student can only see their own (checked with @PreAuthorize).
+     */
+    @GetMapping("/students/{studentNumber}/grades")
+    @PreAuthorize("@access.isOwnStudentNumber(#studentNumber)")
+    public ResponseEntity<?> getGradesOfStudent(@PathVariable String studentNumber) {
+        try {
+            return ResponseEntity.ok(studentCurricularUnitService.getGradesOfStudentNumber(studentNumber));
+        } catch (ResponseStatusException e) {
+            return errorResponse(e);
+        }
+    }
+
+    /**
      * POST /api/enrollments - enrolls a student in a curricular unit, e.g. { "studentId": 1, "unitId": 2 }.
      * Returns 404 if the student or unit does not exist and 409 if the student is already enrolled.
      */

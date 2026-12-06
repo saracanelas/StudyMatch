@@ -322,6 +322,14 @@ export async function setEnrollmentGrade(enrollmentId, grade) {
     return enrollmentFromApi(enrollment);
 }
 
+/**
+ * "Minhas UCs": the units the logged-in student is enrolled in with their grades, as
+ * { gradeAverage, units: [{ idUnit, codeUnit, nameUnit, ects, grade }] }. A student can only ask for their own number.
+ */
+export async function getStudentGrades(studentNumber) {
+    return sendRequest(`/students/${encodeURIComponent(studentNumber)}/grades`);
+}
+
 /** Removes an enrollment (and its grade). */
 export async function unenrollStudent(enrollmentId) {
     await sendRequest(`/enrollments/${enrollmentId}`, { method: "DELETE" });

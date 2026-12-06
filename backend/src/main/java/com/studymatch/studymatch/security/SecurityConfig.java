@@ -82,7 +82,7 @@ public class SecurityConfig {
 
                 // Student area (also checked with @PreAuthorize: students can only access their own data)
                 .requestMatchers("/api/units/*/role-preferences/*").hasRole(STUDENT)
-                .requestMatchers("/api/students/*/units", "/api/students/*/quiz",
+                .requestMatchers("/api/students/*/units", "/api/students/*/quiz","/api/students/*/grades",
                                  "/api/students/*/notifications/**").hasRole(STUDENT)
 
                 // Student management 

@@ -424,4 +424,27 @@ class SecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
                 .andExpect(status().isForbidden());
         }
+
+        @Test
+        @DisplayName("Minhas UCs: o estudante vê as suas notas; outro estudante, o docente e o admin recebem 403")
+        void studentSeesOwnGradesOnly() throws Exception {
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "MINHA1", "Minhas UCs"));
+        Student student = studentRepository.save(new Student(null, "MINHA001", "Aluna Minhas", "aluna.minhas1@studymatch.pt", 2024));
+        StudentCurricularUnit enrollment = new StudentCurricularUnit(student, unit);
+        enrollment.setCuGrade(17.0);
+        enrollmentRepository.save(enrollment);
+        AuthResult owner = new AuthResult(UserRole.STUDENT, student.getIdStudent(), "Aluna Minhas", student.getEmailStudent(), "MINHA001");
+
+        mockMvc.perform(get("/api/students/MINHA001/grades").with(as(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.units[0].codeUnit").value("MINHA1"))
+                .andExpect(jsonPath("$.units[0].grade").value(17.0));
+
+        // Another student (20240001), a teacher and the admin cannot read these grades
+        mockMvc.perform(get("/api/students/MINHA001/grades").with(as(STUDENT))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/students/MINHA001/grades").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/students/MINHA001/grades").with(as(ADMIN))).andExpect(status().isForbidden());
+        // Without a session: 401
+        mockMvc.perform(get("/api/students/MINHA001/grades")).andExpect(status().isUnauthorized());
+        }
 }
