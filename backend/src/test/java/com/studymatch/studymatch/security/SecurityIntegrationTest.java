@@ -1005,4 +1005,28 @@ class SecurityIntegrationTest {
                         .andExpect(jsonPath("$[0].birthday").doesNotExist())
                         .andExpect(jsonPath("$[0].gradeAverage").doesNotExist());
         }
+
+            @Test
+    @DisplayName("POST /api/students/import: só o admin; com uma linha inválida devolve 400 e não cria ninguém")
+    void importStudentsIsAdminOnlyAndAllOrNothing() throws Exception {
+        String body = """
+                {"password":"Password123","students":[
+                  {"line":2,"student":{"numberStudent":"IMPT01","nameStudent":"Ana Import",
+                    "emailStudent":"impt01@studymatch.pt","enrollmentYear":2024,"course":{"idCourse":999999}}}]}
+                """;
+        long before = studentRepository.count();
+
+        mockMvc.perform(post("/api/students/import").with(as(TEACHER))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/students/import").with(as(STUDENT))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/students/import").with(as(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].line").value(2))
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Nenhum estudante foi criado")));
+
+        assertThat(studentRepository.count()).isEqualTo(before);
+    }
 }

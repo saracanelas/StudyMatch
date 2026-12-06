@@ -9,12 +9,15 @@ import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.CourseRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
+import com.studymatch.studymatch.dto.StudentImportRequest;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import static org.mockito.ArgumentMatchers.anyList;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -250,5 +253,61 @@ class StudentServiceTest {
 
         // In neither case is the student saved
         verify(studentRepository, never()).save(any());
+    }
+
+    private static StudentImportRequest.Row importRow(int line, String number, String email, Long idCourse) {
+        return new StudentImportRequest.Row(line, new StudentRequest(number, "Aluno " + number, email, null, 2024,
+                new StudentRequest.CourseReference(idCourse)));
+    }
+
+    @Test
+    @DisplayName("importStudents creates every student in one save, with the shared password encrypted")
+    void importAllValid() {
+        when(studentRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        int created = service.importStudents(new StudentImportRequest(PASSWORD, List.of(
+                importRow(2, "A1", "a1@x.pt", 1L), importRow(3, "A2", "a2@x.pt", 1L))));
+
+        assertEquals(2, created);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Student>> saved = ArgumentCaptor.forClass(List.class);
+        verify(studentRepository, times(1)).saveAll(saved.capture());
+        assertEquals(2, saved.getValue().size());
+        assertNotEquals(PASSWORD, saved.getValue().get(0).getPasswordStudent());
+    }
+
+    @Test
+    @DisplayName("importStudents with invalid rows creates nothing and lists every bad line")
+    void importWithInvalidRows() {
+        // line 3: course that does not exist; line 4: number repeated in the file; line 5: invalid e-mail
+        StudentImportRequest request = new StudentImportRequest(PASSWORD, List.of(
+                importRow(2, "A1", "a1@x.pt", 1L),
+                importRow(3, "A2", "a2@x.pt", 999L),
+                importRow(4, "A1", "a3@x.pt", 1L),
+                importRow(5, "A4", "email-invalido", 1L)));
+
+        InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
+                () -> service.importStudents(request));
+
+        assertEquals(List.of(3, 4, 5), ex.getErrors().stream().map(error -> error.line()).toList());
+        verify(studentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("importStudents refuses an empty list, a short password and a number already in the database")
+    void importRefusals() {
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD, List.of()))).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.importStudents(new StudentImportRequest("curta",
+                        List.of(importRow(2, "A1", "a1@x.pt", 1L))))).getStatusCode());
+
+        when(studentRepository.findByNumberStudent("A1"))
+                .thenReturn(new Student(5L, "A1", "Outro Aluno", "outro@x.pt", 2024));
+        InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD,
+                        List.of(importRow(2, "A1", "a1@x.pt", 1L)))));
+        assertEquals(1, ex.getErrors().size());
+        verify(studentRepository, never()).saveAll(any());
     }
 }

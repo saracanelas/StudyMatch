@@ -5,6 +5,14 @@ import com.studymatch.studymatch.model.Course;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.repository.CourseRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
+import com.studymatch.studymatch.dto.StudentImportError;
+import com.studymatch.studymatch.dto.StudentImportRequest;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +28,12 @@ public class StudentService {
     private final CourseRepository courseRepository;
     private final AccountEmails accountEmails;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    /** Largest number of students accepted in one import. */
+    public static final int MAX_IMPORT_SIZE = 500;
+
+    // The same constraints as the form of one student (@NotBlank, @Email, @Past...), checked row by row
+    private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     /**
      * Receives the repositories used to read and save students and to look up their course, and the check
@@ -59,6 +73,78 @@ public class StudentService {
         copyFields(newStudent, student, null);
         student.setPasswordStudent(passwordEncoder.encode(password));
         return studentRepository.save(student);
+    }
+
+    /**
+     * Creates every student of the list in one transaction, all with the same initial password. It is all or
+     * nothing: if any row is invalid nothing is created and {@link InvalidStudentImportException} lists the
+     * problems by line of the file. Fails with 400 if the list is empty, too long or the password is not valid.
+     */
+    @Transactional
+    public int importStudents(StudentImportRequest request) {
+        List<StudentImportRequest.Row> rows = request == null || request.students() == null
+                ? List.of() : request.students();
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O ficheiro não tem estudantes");
+        }
+        if (rows.size() > MAX_IMPORT_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cada importação aceita no máximo " + MAX_IMPORT_SIZE + " estudantes");
+        }
+        String password = PasswordPolicy.validated(request.password());
+
+        List<Student> students = new ArrayList<>();
+        List<StudentImportError> errors = new ArrayList<>();
+        Set<String> numbersInFile = new HashSet<>();
+        Set<String> emailsInFile = new HashSet<>();
+
+        for (int index = 0; index < rows.size(); index++) {
+            StudentImportRequest.Row row = rows.get(index);
+            int line = row != null && row.line() != null ? row.line() : index + 2;
+            try {
+                students.add(readImportedStudent(row == null ? null : row.student(), numbersInFile, emailsInFile));
+            } catch (ResponseStatusException e) {
+                errors.add(new StudentImportError(line, e.getReason()));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new InvalidStudentImportException(errors);
+        }
+
+        // One hash for the whole list: the password is the same for everyone and hashing it 500 times would be slow
+        String hash = passwordEncoder.encode(password);
+        students.forEach(student -> student.setPasswordStudent(hash));
+        return studentRepository.saveAll(students).size();
+    }
+
+    /**
+     * Checks one row of an import with the same rules as creating one student (fields, course, number and
+     * e-mail free in the database) plus no repeated number or e-mail inside the file. Nothing is saved here.
+     */
+    private Student readImportedStudent(StudentRequest sent, Set<String> numbersInFile, Set<String> emailsInFile) {
+        if (sent == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados em falta");
+        }
+        String invalidFields = validator.validate(sent).stream()
+                .map(violation -> violation.getPropertyPath().toString())
+                .distinct()
+                .sorted()
+                .collect(Collectors.joining(", "));
+        if (!invalidFields.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados inválidos nos campos: " + invalidFields);
+        }
+
+        Student student = new Student();
+        copyFields(sent, student, null);
+        if (!numbersInFile.add(student.getNumberStudent())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "O número " + student.getNumberStudent() + " está repetido no ficheiro");
+        }
+        if (!emailsInFile.add(student.getEmailStudent())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "O email " + student.getEmailStudent() + " está repetido no ficheiro");
+        }
+        return student;
     }
 
     /**

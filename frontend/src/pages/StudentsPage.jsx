@@ -704,6 +704,7 @@ export default function StudentsPage({
     selectedUnitId,
     onSelectUnit,
     onNewStudent,
+    onImportStudents,
     onEditStudent,
     onEnroll,
     onUnenroll,
@@ -900,11 +901,13 @@ export default function StudentsPage({
                         ponderada pelos ECTS.
                     </p>
                 </div>
-
-                <Button variant="primary" onClick={onNewStudent}>
-                    <PlusIcon size={16} />
-                    Novo estudante
-                </Button>
+                 <div className="flex gap-2.5">
+                    <Button onClick={onImportStudents}>Importar CSV</Button>
+                    <Button variant="primary" onClick={onNewStudent}>
+                        <PlusIcon size={16} />
+                        Novo estudante
+                    </Button>
+                </div>
             </div>
 
             <div className="mt-6 grid gap-4 md:grid-cols-3">

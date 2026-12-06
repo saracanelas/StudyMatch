@@ -17,6 +17,7 @@ import StudentsPage from "./pages/StudentsPage";
 import TeacherFormPage from "./pages/TeacherFormPage";
 import TeachersPage from "./pages/TeachersPage";
 import UnitFormPage from "./pages/UnitFormPage";
+import StudentImportPage from "./pages/StudentImportPage";
 
 
 /**
@@ -213,6 +214,17 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                 }}
             />
         );
+     } else if (form?.type === "studentImport") {
+        formPage = (
+            <StudentImportPage
+                courses={courses}
+                onCancel={() => setForm(null)}
+                onFinished={async (created) => {
+                    setStudentsTab("students");
+                    await afterSave(created > 0 ? `${created} estudante(s) importado(s).` : "Importação terminada.");
+                }}
+            />
+        );
     } else if (form?.type === "teacher") {
         formPage = (
             <TeacherFormPage
@@ -344,6 +356,7 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                             selectedUnitId={selectedGradesUnitId}
                             onSelectUnit={setSelectedGradesUnitId}
                             onNewStudent={() => setForm({ type: "student", id: null })}
+                            onImportStudents={() => setForm({ type: "studentImport" })}
                             onEditStudent={(id) => setForm({ type: "student", id })}
                             onEnroll={handleEnroll}
                             onUnenroll={handleUnenroll}
