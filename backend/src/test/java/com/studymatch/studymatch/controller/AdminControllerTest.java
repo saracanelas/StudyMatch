@@ -2,6 +2,9 @@ package com.studymatch.studymatch.controller;
 
 import com.studymatch.studymatch.dto.AdminRequest;
 import com.studymatch.studymatch.dto.AdminResponse;
+import com.studymatch.studymatch.dto.AdminUpdateRequest;
+import com.studymatch.studymatch.dto.AuthResult;
+import com.studymatch.studymatch.model.UserRole;
 import com.studymatch.studymatch.model.Admin;
 import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
@@ -17,6 +20,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
@@ -25,13 +33,14 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AdminControllerTest {
@@ -176,5 +185,130 @@ class AdminControllerTest {
         ArgumentCaptor<Admin> captor = ArgumentCaptor.forClass(Admin.class);
         verify(repository).save(captor.capture());
         assertNull(captor.getValue().getIdAdmin());
+    }
+
+    // ---------- Editing and deleting (issue #112) ----------
+
+    private static final String UPDATE_BODY = "{\"nameAdmin\":\"Maria Silva\",\"emailAdmin\":\"maria.silva@studymatch.pt\"}";
+
+    /** The session of the logged-in administrator with the given id, as Spring Security puts it in the request. */
+    private static UsernamePasswordAuthenticationToken loggedInAdmin(long id) {
+        return UsernamePasswordAuthenticationToken.authenticated(
+                new AuthResult(UserRole.ADMIN, id, "Admin", "admin@studymatch.pt"), null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+    }
+
+    @Test
+    @DisplayName("PUT /api/admin/{id} returns 200 with the updated admin, without the password")
+    void updateAdminReturns200() throws Exception {
+        when(adminService.updateAdmin(2L, new AdminUpdateRequest("Maria Silva", "maria.silva@studymatch.pt")))
+                .thenReturn(new AdminResponse(2L, "Maria Silva", "maria.silva@studymatch.pt"));
+
+        // The body has no password: it is optional when editing
+        mockMvc.perform(put("/api/admin/2").principal(loggedInAdmin(1L))
+                        .contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nameAdmin").value("Maria Silva"))
+                .andExpect(jsonPath("$.passwordAdmin").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("PUT /api/admin/{id} returns the errors of the service (400, 404, 409) with their message")
+    void updateAdminErrorsHaveMessage() throws Exception {
+        // One error per call: short password, missing admin, e-mail in use
+        when(adminService.updateAdmin(any(), any(AdminUpdateRequest.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "A palavra-passe tem de ter pelo menos 8 caracteres"))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Administrador 2 não encontrado"))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Já existe um docente com o email maria.silva@studymatch.pt"));
+
+        // Each status reaches the browser with { error }, so the form can show it
+        mockMvc.perform(put("/api/admin/2").contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("A palavra-passe tem de ter pelo menos 8 caracteres"));
+        mockMvc.perform(put("/api/admin/2").contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Administrador 2 não encontrado"));
+        mockMvc.perform(put("/api/admin/2").contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Já existe um docente com o email maria.silva@studymatch.pt"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"emailAdmin\":\"maria@studymatch.pt\"}",
+            "{\"nameAdmin\":\" \",\"emailAdmin\":\"maria@studymatch.pt\"}",
+            "{\"nameAdmin\":\"Maria\"}",
+            "{\"nameAdmin\":\"Maria\",\"emailAdmin\":\"not-an-email\"}"
+    })
+    @DisplayName("PUT /api/admin/{id} without a name or a valid e-mail returns 400 without calling the service")
+    void invalidUpdateBodyReturns400(String json) throws Exception {
+        mockMvc.perform(put("/api/admin/2").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(adminService);
+    }
+
+    @Test
+    @DisplayName("An admin editing their own data gets the new name and e-mail in the session")
+    void updateOwnDataRefreshesSession() throws Exception {
+        when(adminService.updateAdmin(any(), any(AdminUpdateRequest.class)))
+                .thenReturn(new AdminResponse(1L, "Maria Silva", "maria.silva@studymatch.pt"));
+        MockHttpSession session = new MockHttpSession();
+
+        // Admin 1 edits admin 1
+        mockMvc.perform(put("/api/admin/1").principal(loggedInAdmin(1L)).session(session)
+                        .contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
+                .andExpect(status().isOk());
+
+        // The session now holds the new name and e-mail, with the same id and the ADMIN role
+        SecurityContext context = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertEquals(new AuthResult(UserRole.ADMIN, 1L, "Maria Silva", "maria.silva@studymatch.pt"),
+                context.getAuthentication().getPrincipal());
+        assertEquals("ROLE_ADMIN", context.getAuthentication().getAuthorities().iterator().next().getAuthority());
+    }
+
+    @Test
+    @DisplayName("An admin editing another admin keeps their own session as it was")
+    void updateOtherAdminKeepsSession() throws Exception {
+        when(adminService.updateAdmin(any(), any(AdminUpdateRequest.class)))
+                .thenReturn(new AdminResponse(2L, "Maria Silva", "maria.silva@studymatch.pt"));
+        MockHttpSession session = new MockHttpSession();
+
+        // Admin 1 edits admin 2
+        mockMvc.perform(put("/api/admin/2").principal(loggedInAdmin(1L)).session(session)
+                        .contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
+                .andExpect(status().isOk());
+
+        // Nothing was written in the session of admin 1
+        assertNull(session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+    }
+
+    @Test
+    @DisplayName("DELETE /api/admin/{id} returns 204 and tells the service who is logged in")
+    void deleteAdminReturns204() throws Exception {
+        mockMvc.perform(delete("/api/admin/2").principal(loggedInAdmin(1L)))
+                .andExpect(status().isNoContent());
+
+        // The id of the logged-in admin comes from the session, so the service can refuse their own account
+        verify(adminService).deleteAdmin(2L, 1L);
+    }
+
+    @Test
+    @DisplayName("DELETE /api/admin/{id} returns the 409 and 404 of the service with their message")
+    void deleteAdminErrorsHaveMessage() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Não é possível eliminar o último administrador"))
+                .when(adminService).deleteAdmin(2L, 1L);
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Administrador 99 não encontrado"))
+                .when(adminService).deleteAdmin(99L, 1L);
+
+        // 409: the last admin
+        mockMvc.perform(delete("/api/admin/2").principal(loggedInAdmin(1L)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Não é possível eliminar o último administrador"));
+        // 404: an admin that does not exist
+        mockMvc.perform(delete("/api/admin/99").principal(loggedInAdmin(1L)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Administrador 99 não encontrado"));
     }
 }

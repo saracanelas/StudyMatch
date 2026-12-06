@@ -44,6 +44,11 @@ function AppRoutes() {
         navigate(destination, { replace: true });
     }
 
+    /** The admin edited their own name or e-mail: the stored session gets them too (the server already has them). */
+    function handleOwnDataChange({ name, email }) {
+        setSession((current) => saveSession({ ...current, name, email }));
+    }
+
     function handleLogout() {
         logout(); // closes the session on the server
         clearSession();
@@ -59,7 +64,17 @@ function AppRoutes() {
             />
 
             <Route element={<PrivateRoute role={role} allowedRole={ROLES.ADMIN} />}>
-                <Route path="/admin" element={<AdminMenu adminEmail={session?.email} onLogout={handleLogout} />} />
+                <Route
+                    path="/admin"
+                    element={
+                        <AdminMenu
+                            adminId={session?.id}
+                            adminEmail={session?.email}
+                            onLogout={handleLogout}
+                            onOwnDataChange={handleOwnDataChange}
+                        />
+                    }
+                />
             </Route>
 
             <Route element={<PrivateRoute role={role} allowedRole={ROLES.TEACHER} />}>

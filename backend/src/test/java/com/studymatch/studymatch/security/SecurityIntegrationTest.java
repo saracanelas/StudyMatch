@@ -3,12 +3,16 @@ package com.studymatch.studymatch.security;
 import com.studymatch.studymatch.dto.AuthResult;
 import com.studymatch.studymatch.model.Admin;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.Student;
+import com.studymatch.studymatch.model.StudentCurricularUnit;
 import com.studymatch.studymatch.model.Teacher;
 import com.studymatch.studymatch.model.UserRole;
 import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
 import com.studymatch.studymatch.service.AuthService;
+import com.studymatch.studymatch.repository.StudentRepository;
+import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,10 +26,13 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -33,6 +40,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -47,6 +55,9 @@ class SecurityIntegrationTest {
     @Autowired private AdminRepository adminRepository;
     @Autowired private TeacherRepository teacherRepository;
     @Autowired private CurricularUnitRepository unitRepository;
+    @Autowired private StudentRepository studentRepository;
+    @Autowired private StudentCurricularUnitRepository enrollmentRepository;
+
 
     private static RequestPostProcessor as(AuthResult user) {
         return authentication(new UsernamePasswordAuthenticationToken(user, null,
@@ -360,6 +371,170 @@ class SecurityIntegrationTest {
                 .andExpect(jsonPath("$.error").value("Já existe um docente com o email docente107@studymatch.pt"));
     }
 
+    // Editing and deleting administrators (issue #112)
+
+    /** Saves an administrator with the password "Passwordteste123" and returns them as they are in the session. */
+    private AuthResult savedAdmin(String name, String email) {
+        Admin admin = adminRepository.save(new Admin(null, name, email,
+                new BCryptPasswordEncoder().encode("Passwordteste123")));
+        return new AuthResult(UserRole.ADMIN, admin.getIdAdmin(), name, email);
+    }
+
+    /** Status of a login with the given e-mail and password. */
+    private int loginStatus(String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    @DisplayName("Um docente ou estudante recebe 403 ao editar e ao eliminar administradores")
+    void onlyAdminEditsAndDeletesAdmins() throws Exception {
+        AuthResult target = savedAdmin("Alvo 112", "alvo112@studymatch.pt");
+        // A valid body, so a refusal can only come from the security rule on /api/admin/**
+        String body = "{\"nameAdmin\":\"Mudado\",\"emailAdmin\":\"mudado112@studymatch.pt\"}";
+
+        // Teacher and student: refused on both endpoints
+        for (AuthResult user : List.of(TEACHER, STUDENT)) {
+            mockMvc.perform(put("/api/admin/" + target.id()).with(as(user))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(delete("/api/admin/" + target.id()).with(as(user)))
+                    .andExpect(status().isForbidden());
+        }
+        // The administrator is still there, unchanged
+        assertThat(adminRepository.findById(target.id())).get()
+                .extracting(Admin::getEmailAdmin).isEqualTo("alvo112@studymatch.pt");
+    }
+
+    @Test
+    @DisplayName("O admin edita outro administrador, que passa a entrar com o email e a palavra-passe novos")
+    void editedAdminLogsInWithNewData() throws Exception {
+        AuthResult editor = savedAdmin("Editor 112", "editor112@studymatch.pt");
+        AuthResult edited = savedAdmin("Editado 112", "editado112@studymatch.pt");
+
+        // The editor changes the name, the e-mail (typed with capitals) and the password of the other admin
+        mockMvc.perform(put("/api/admin/" + edited.id()).with(as(editor)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Editado Novo\",\"emailAdmin\":\"Novo.Editado112@StudyMatch.pt\","
+                                + "\"passwordAdmin\":\"NovaPassword456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nameAdmin").value("Editado Novo"))
+                .andExpect(jsonPath("$.emailAdmin").value("novo.editado112@studymatch.pt"));
+
+        // The old e-mail and the old password no longer work; the new ones do
+        assertThat(loginStatus("editado112@studymatch.pt", "Passwordteste123")).isEqualTo(401);
+        assertThat(loginStatus("novo.editado112@studymatch.pt", "Passwordteste123")).isEqualTo(401);
+        assertThat(loginStatus("novo.editado112@studymatch.pt", "NovaPassword456")).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Editar um administrador sem palavra-passe mantém a atual")
+    void editingWithoutPasswordKeepsIt() throws Exception {
+        AuthResult editor = savedAdmin("Editor 112b", "editor112b@studymatch.pt");
+        AuthResult edited = savedAdmin("Editado 112b", "editado112b@studymatch.pt");
+
+        // Only the name changes; the body has no password
+        mockMvc.perform(put("/api/admin/" + edited.id()).with(as(editor)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Outro Nome\",\"emailAdmin\":\"editado112b@studymatch.pt\"}"))
+                .andExpect(status().isOk());
+
+        // The admin still logs in with the old password
+        assertThat(loginStatus("editado112b@studymatch.pt", "Passwordteste123")).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Mudar o email de um administrador para o de um docente devolve 409")
+    void editedAdminWithTeacherEmailIsRefused() throws Exception {
+        AuthResult editor = savedAdmin("Editor 112c", "editor112c@studymatch.pt");
+        AuthResult edited = savedAdmin("Editado 112c", "editado112c@studymatch.pt");
+        // A teacher already uses this e-mail
+        teacherRepository.save(new Teacher(null, "Docente 112", "docente112@studymatch.pt"));
+
+        mockMvc.perform(put("/api/admin/" + edited.id()).with(as(editor)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Editado\",\"emailAdmin\":\"docente112@studymatch.pt\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Já existe um docente com o email docente112@studymatch.pt"));
+
+        // The administrator keeps the old e-mail
+        assertThat(adminRepository.findById(edited.id())).get()
+                .extracting(Admin::getEmailAdmin).isEqualTo("editado112c@studymatch.pt");
+    }
+
+    @Test
+    @DisplayName("Um admin que edita os próprios dados continua com sessão, já com o nome e o email novos")
+    void editingOwnDataUpdatesSession() throws Exception {
+        AuthResult self = savedAdmin("Própria 112", "propria112@studymatch.pt");
+        // A real login, so the session is the one the browser would have
+        MvcResult login = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"propria112@studymatch.pt\",\"password\":\"Passwordteste123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+
+        // The admin changes their own name and e-mail
+        mockMvc.perform(put("/api/admin/" + self.id()).session(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nameAdmin\":\"Própria Nova\",\"emailAdmin\":\"propria.nova112@studymatch.pt\"}"))
+                .andExpect(status().isOk());
+
+        // The session now has the new data, the same id and still the ADMIN role
+        SecurityContext context = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(context.getAuthentication().getPrincipal()).isEqualTo(
+                new AuthResult(UserRole.ADMIN, self.id(), "Própria Nova", "propria.nova112@studymatch.pt"));
+        // And it keeps working: the panel loads without logging in again
+        mockMvc.perform(get("/api/admin").session(session)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("O admin elimina outro administrador, que deixa de conseguir iniciar sessão")
+    void deletedAdminCannotLogIn() throws Exception {
+        AuthResult deleter = savedAdmin("Quem Elimina 112", "elimina112@studymatch.pt");
+        AuthResult deleted = savedAdmin("Eliminado 112", "eliminado112@studymatch.pt");
+        // Before: the admin to delete logs in
+        assertThat(loginStatus("eliminado112@studymatch.pt", "Passwordteste123")).isEqualTo(200);
+
+        mockMvc.perform(delete("/api/admin/" + deleted.id()).with(as(deleter)))
+                .andExpect(status().isNoContent());
+
+        // After: the account is gone and the login is refused
+        assertThat(adminRepository.findById(deleted.id())).isEmpty();
+        assertThat(loginStatus("eliminado112@studymatch.pt", "Passwordteste123")).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("Um admin não pode eliminar a própria conta (409)")
+    void adminCannotDeleteOwnAccount() throws Exception {
+        AuthResult self = savedAdmin("Própria Conta 112", "propriaconta112@studymatch.pt");
+        // Another admin exists, so the refusal is not because of the last-admin rule
+        savedAdmin("Outro 112", "outro112@studymatch.pt");
+
+        mockMvc.perform(delete("/api/admin/" + self.id()).with(as(self)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error")
+                        .value("Não pode eliminar a sua própria conta. Tem de ser outro administrador a fazê-lo"));
+
+        // The account is still there
+        assertThat(adminRepository.findById(self.id())).isPresent();
+    }
+
+    @Test
+    @Transactional // rolled back at the end, so the other tests keep their administrators
+    @DisplayName("Não é possível eliminar o último administrador (409)")
+    void lastAdminCannotBeDeleted() throws Exception {
+        // Only one administrator is left in the database
+        adminRepository.deleteAll();
+        AuthResult last = savedAdmin("Último 112", "ultimo112@studymatch.pt");
+        // A session of an admin that was already deleted (not the same account, so only the last-admin rule applies)
+        AuthResult formerAdmin = new AuthResult(UserRole.ADMIN, last.id() + 1000, "Antigo", "antigo112@studymatch.pt");
+
+        mockMvc.perform(delete("/api/admin/" + last.id()).with(as(formerAdmin)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Não é possível eliminar o último administrador"));
+
+        // The platform keeps its administrator
+        assertThat(adminRepository.count()).isEqualTo(1);
+    }
+
     //Login -> session -> logout
 
     @Test
@@ -478,4 +653,120 @@ class SecurityIntegrationTest {
                 .andExpect(jsonPath("$.error").value(AuthService.INACTIVE_TEACHER_MESSAGE));
         assertThat(session.isInvalid()).isTrue();
     }
+
+    @Test
+        @DisplayName("O admin vê as notas mas recebe 403 ao alterá-las")
+        void adminReadsGradesButCannotEditThem() throws Exception {
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "NOTA1", "Notas só de leitura"));
+        Student student = studentRepository.save(new Student(null, "NOTA001", "Aluno Notas", "aluno.notas1@studymatch.pt", 2024));
+        StudentCurricularUnit enrollment = enrollmentRepository.save(new StudentCurricularUnit(student, unit));
+
+        mockMvc.perform(get("/api/units/" + unit.getIdUnit() + "/enrollments").with(as(ADMIN)))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/enrollments/" + enrollment.getIdEnrollment() + "/grade").with(as(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
+                .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Minhas UCs: o estudante vê as suas notas; outro estudante, o docente e o admin recebem 403")
+        void studentSeesOwnGradesOnly() throws Exception {
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "MINHA1", "Minhas UCs"));
+        Student student = studentRepository.save(new Student(null, "MINHA001", "Aluna Minhas", "aluna.minhas1@studymatch.pt", 2024));
+        StudentCurricularUnit enrollment = new StudentCurricularUnit(student, unit);
+        enrollment.setCuGrade(17.0);
+        enrollmentRepository.save(enrollment);
+        AuthResult owner = new AuthResult(UserRole.STUDENT, student.getIdStudent(), "Aluna Minhas", student.getEmailStudent(), "MINHA001");
+
+        mockMvc.perform(get("/api/students/MINHA001/grades").with(as(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.units[0].codeUnit").value("MINHA1"))
+                .andExpect(jsonPath("$.units[0].grade").value(17.0));
+
+        // Another student (20240001), a teacher and the admin cannot read these grades
+        mockMvc.perform(get("/api/students/MINHA001/grades").with(as(STUDENT))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/students/MINHA001/grades").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/students/MINHA001/grades").with(as(ADMIN))).andExpect(status().isForbidden());
+        // Without a session: 401
+        mockMvc.perform(get("/api/students/MINHA001/grades")).andExpect(status().isUnauthorized());
+        }
+
+        //Teacher grades only in the units they teach; reads enrollments only of those units
+
+        /** Saves a teacher who teaches the given unit and returns them as the logged-in user. */
+        private AuthResult teacherOf(CurricularUnit unit, String name, String email) {
+                Teacher teacher = new Teacher(null, name, email);
+                teacher.getCurricularUnits().add(unit);
+                teacher = teacherRepository.save(teacher);
+                return new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), name, email);
+        }
+
+        /** Saves a student enrolled in the given unit, without grade. */
+        private StudentCurricularUnit enrolledStudent(CurricularUnit unit, String number, String email) {
+                Student student = studentRepository.save(new Student(null, number, "Aluno " + number, email, 2024));
+                return enrollmentRepository.save(new StudentCurricularUnit(student, unit));
+        }
+
+        @Test
+        @DisplayName("O docente da UC consegue alterar a nota de uma inscrição (200)")
+        void unitTeacherCanGradeEnrollment() throws Exception {
+                CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "NOTA2", "Notas pelo docente"));
+                AuthResult unitTeacher = teacherOf(unit, "Docente Notas", "docente.notas2@studymatch.pt");
+                StudentCurricularUnit enrollment = enrolledStudent(unit, "NOTA002", "aluno.notas2@studymatch.pt");
+
+                mockMvc.perform(put("/api/enrollments/" + enrollment.getIdEnrollment() + "/grade").with(as(unitTeacher))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.cuGrade").value(15.0))
+                                .andExpect(jsonPath("$.student").doesNotExist())
+                                .andExpect(jsonPath("$.emailStudent").doesNotExist());
+
+                // The grade was really saved
+                assertThat(enrollmentRepository.findById(enrollment.getIdEnrollment()).orElseThrow().getCuGrade())
+                        .isEqualTo(15.0);
+        }
+
+        @Test
+        @DisplayName("Um docente que não leciona a UC recebe 403 ao alterar a nota, e a nota não muda")
+        void teacherOfAnotherUnitCannotGradeEnrollment() throws Exception {
+                CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "NOTA3", "Notas de outra UC"));
+                CurricularUnit otherUnit = unitRepository.save(new CurricularUnit(null, "NOTA3B", "Outra UC"));
+                // A real teacher, but of another unit: the 403 comes from the unit, not from the teacher not existing
+                AuthResult otherTeacher = teacherOf(otherUnit, "Docente Outra UC", "docente.outra3@studymatch.pt");
+                StudentCurricularUnit enrollment = enrolledStudent(unit, "NOTA003", "aluno.notas3@studymatch.pt");
+                String url = "/api/enrollments/" + enrollment.getIdEnrollment() + "/grade";
+
+                mockMvc.perform(put(url).with(as(otherTeacher))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
+                        .andExpect(status().isForbidden());
+                // A teacher without any unit (id 9999) is refused too
+                mockMvc.perform(put(url).with(as(TEACHER))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"grade\":15}"))
+                        .andExpect(status().isForbidden());
+
+                assertThat(enrollmentRepository.findById(enrollment.getIdEnrollment()).orElseThrow().getCuGrade()).isNull();
+        }
+
+        @Test
+        @DisplayName("Um docente que não leciona a UC recebe 403 ao listar as inscrições; o docente da UC recebe 200")
+        void teacherOfAnotherUnitCannotListEnrollments() throws Exception {
+                CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "NOTA4", "Inscrições da UC"));
+                CurricularUnit otherUnit = unitRepository.save(new CurricularUnit(null, "NOTA4B", "Outra UC"));
+                AuthResult unitTeacher = teacherOf(unit, "Docente Inscrições", "docente.insc4@studymatch.pt");
+                AuthResult otherTeacher = teacherOf(otherUnit, "Docente Outra UC 4", "docente.outra4@studymatch.pt");
+                enrolledStudent(unit, "NOTA004", "aluno.notas4@studymatch.pt");
+                String url = "/api/units/" + unit.getIdUnit() + "/enrollments";
+
+                mockMvc.perform(get(url).with(as(otherTeacher))).andExpect(status().isForbidden());
+                mockMvc.perform(get(url).with(as(TEACHER))).andExpect(status().isForbidden());
+                // Control: the teacher of the unit does get the list, so the 403 above is really about the unit
+                mockMvc.perform(get(url).with(as(unitTeacher)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$[0].nameStudent").value("Aluno NOTA004"))
+                        .andExpect(jsonPath("$[0].numberStudent").value("NOTA004"))
+                        .andExpect(jsonPath("$[0].student").doesNotExist())
+                        .andExpect(jsonPath("$[0].emailStudent").doesNotExist())
+                        .andExpect(jsonPath("$[0].birthday").doesNotExist())
+                        .andExpect(jsonPath("$[0].gradeAverage").doesNotExist());
+        }
 }
