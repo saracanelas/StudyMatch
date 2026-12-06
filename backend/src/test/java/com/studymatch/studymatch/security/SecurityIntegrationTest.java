@@ -197,6 +197,68 @@ class SecurityIntegrationTest {
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
     }
 
+    //Creating a group configuration and forming groups: only the teacher of the unit (issue #94)
+
+    /** A valid configuration body, so a refusal can only come from the security checks and never from validation. */
+    private static final String CONFIGURATION_JSON = """
+            {"numberOfStudents": 2, "roles": ["Leader", "Tester"]}""";
+
+    @Test
+    @DisplayName("O admin recebe 403 ao criar a configuração de grupos ou ao formar os grupos, mesmo numa UC com docente")
+    void adminCannotCreateConfigurationOrFormGroups() throws Exception {
+        // A real unit with a teacher, so the 403 is not caused by a missing unit: the admin is simply not allowed
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "ADM94", "Sem criação pelo admin"));
+        Teacher teacher = new Teacher(null, "Docente Adm", "docente.adm94@studymatch.pt");
+        teacher.getCurricularUnits().add(unit);
+        teacherRepository.save(teacher);
+        String base = "/api/units/" + unit.getIdUnit();
+
+        // POST group-configuration with a valid body: refused for the admin (the work belongs to the teacher)
+        mockMvc.perform(post(base + "/group-configuration").with(as(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content(CONFIGURATION_JSON))
+                .andExpect(status().isForbidden());
+        // POST groups (form and save the groups): also refused for the admin
+        mockMvc.perform(post(base + "/groups").with(as(ADMIN)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("O admin continua a consultar e a eliminar a configuração e os grupos de qualquer UC")
+    void adminCanStillReadAndDeleteConfigurationAndGroups() throws Exception {
+        // A new unit of its own, empty, so the DELETEs never remove data of other tests. The admin teaches nothing,
+        // so GET and DELETE pass only thanks to the ADMIN role
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "VER94", "Consulta pelo admin"));
+        String base = "/api/units/" + unit.getIdUnit();
+
+        // The unit has no configuration and no groups, so the service answers 200 (empty list of groups) or 404:
+        // what matters is that none of the four is 401 or 403
+        for (var request : List.of(get(base + "/group-configuration"), delete(base + "/group-configuration"),
+                get(base + "/groups"), delete(base + "/groups"))) {
+            mockMvc.perform(request.with(as(ADMIN)))
+                    .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+        }
+    }
+
+    @Test
+    @DisplayName("O docente da UC continua a poder criar a configuração e formar os grupos")
+    void unitTeacherCanStillCreateConfigurationAndFormGroups() throws Exception {
+        // A unit taught by this teacher, without students and without configuration
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "DOC94", "Criação pelo docente"));
+        Teacher teacher = new Teacher(null, "Docente Cria", "docente.cria94@studymatch.pt");
+        teacher.getCurricularUnits().add(unit);
+        teacher = teacherRepository.save(teacher);
+        AuthResult unitTeacher = new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), "Docente Cria", teacher.getEmailTeacher());
+        String base = "/api/units/" + unit.getIdUnit();
+
+        // Both POSTs pass the security checks. The unit has no students and no configuration, so the service
+        // answers 400 / 404 and nothing is saved: what matters here is that it is neither 401 nor 403
+        mockMvc.perform(post(base + "/group-configuration").with(as(unitTeacher))
+                        .contentType(MediaType.APPLICATION_JSON).content(CONFIGURATION_JSON))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+        mockMvc.perform(post(base + "/groups").with(as(unitTeacher)))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+    }
+
     @Test
     @DisplayName("Um docente passa a verificação nas UCs que leciona")
     void teacherCanReachTaughtUnit() throws Exception {

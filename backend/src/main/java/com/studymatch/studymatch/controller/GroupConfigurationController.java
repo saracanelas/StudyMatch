@@ -36,10 +36,11 @@ public class GroupConfigurationController {
     /**
      * POST /api/units/{idUnit}/group-configuration - creates the final configuration and notifies the
      * students of the unit, or returns 400 / 404 / 409.
+     * Only the teacher of the unit: the administrator consults and deletes, but does not create (issue #94).
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#idUnit)")
+    @PreAuthorize("@access.teachesUnit(#idUnit)")
     public GroupConfiguration createConfiguration(@PathVariable Long idUnit,
                                                   @Valid @RequestBody GroupConfigurationRequest request) {
         return groupConfigurationService.createConfiguration(idUnit, request);
