@@ -8,6 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -88,5 +91,31 @@ class AuthServiceTest {
         assertTrue(service.login(null, "x").isEmpty());
         assertTrue(service.login("a@b.pt", "  ").isEmpty());
         verifyNoInteractions(adminRepository, teacherRepository, studentRepository);
+    }
+
+    @Test
+    void inactiveTeacherWithRightPasswordIsRefusedWith403() {
+        // Rui's credentials are right, but the administrator deactivated him
+        Teacher rui = teacher("secret123");
+        rui.setActive(false);
+        when(teacherRepository.findByEmailTeacher("rui@studymatch.pt")).thenReturn(rui);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.login("rui@studymatch.pt", "secret123"));
+
+        // 403 with a message that explains why, instead of "wrong password"
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatusCode());
+        assertEquals(AuthService.INACTIVE_TEACHER_MESSAGE, e.getReason());
+    }
+
+    @Test
+    void inactiveTeacherWithWrongPasswordGetsTheUsualAnswer() {
+        // Same inactive teacher, wrong password
+        Teacher rui = teacher("secret123");
+        rui.setActive(false);
+        when(teacherRepository.findByEmailTeacher("rui@studymatch.pt")).thenReturn(rui);
+
+        // Just "wrong credentials": without the password nobody learns the account is inactive
+        assertTrue(service.login("rui@studymatch.pt", "wrong").isEmpty());
     }
 }

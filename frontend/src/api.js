@@ -68,12 +68,13 @@ const adminFromApi = (admin) => ({
     email: admin.emailAdmin,
 });
 
-/** Teacher: { id, name, email, unitIds }. */
+/** Teacher: { id, name, email, unitIds, active }. */
 const teacherFromApi = (teacher) => ({
     id: teacher.idTeacher,
     name: teacher.nameTeacher,
     email: teacher.emailTeacher,
     unitIds: (teacher.curricularUnits ?? []).map((unit) => unit.idUnit),
+    active: teacher.active ?? true,
 });
 
 const teacherToApi = (teacher) => ({
@@ -309,6 +310,16 @@ export async function updateTeacher(id, teacher) {
         body: JSON.stringify(teacherToApi(teacher)),
     });
     return teacherFromApi(updatedTeacher);
+}
+
+/** Deactivates a teacher: they can no longer log in, and an open session ends on its next request. */
+export async function deactivateTeacher(id) {
+    return teacherFromApi(await sendRequest(`/teachers/${id}/deactivate`, { method: "PATCH" }));
+}
+
+/** Activates a teacher again, so they can log in again. */
+export async function activateTeacher(id) {
+    return teacherFromApi(await sendRequest(`/teachers/${id}/activate`, { method: "PATCH" }));
 }
 
 /** Returns the curricular units taught by a teacher. */

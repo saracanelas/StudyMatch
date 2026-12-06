@@ -9,6 +9,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -44,7 +45,13 @@ public class AuthController {
             return error(HttpStatus.BAD_REQUEST, "Indique o email e a palavra-passe");
         }
 
-        Optional<AuthResult> authenticated = authService.login(credentials.email(), credentials.password());
+        Optional<AuthResult> authenticated;
+        try {
+            authenticated = authService.login(credentials.email(), credentials.password());
+        } catch (ResponseStatusException e) {
+            // e.g. 403 for a deactivated teacher: no session is created
+            return error(HttpStatus.valueOf(e.getStatusCode().value()), e.getReason());
+        }
 
         if (authenticated.isEmpty()) {
             return error(HttpStatus.UNAUTHORIZED, "Email ou palavra-passe incorretos");

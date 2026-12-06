@@ -9,14 +9,20 @@ import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Locale;
 import java.util.Optional;
 
 @Service
 public class AuthService {
+
+    /** Shown to a deactivated teacher, when logging in and when their open session is ended. */
+    public static final String INACTIVE_TEACHER_MESSAGE =
+            "A sua conta de docente está desativada. Contacte a administração.";
 
     private final AdminRepository adminRepository;
     private final TeacherRepository teacherRepository;
@@ -32,6 +38,11 @@ public class AuthService {
         this.studentRepository = studentRepository;
     }
 
+    /**
+     * Checks the credentials of any kind of account. Empty if they are wrong.
+     *
+     * @throws ResponseStatusException 403 if the credentials are right but belong to a deactivated teacher
+     */
     public Optional<AuthResult> login(String email, String password) {
         if (email == null || email.isBlank() || password == null || password.isBlank()) {
             return Optional.empty();
@@ -48,6 +59,10 @@ public class AuthService {
 
         Teacher teacher = teacherRepository.findByEmailTeacher(normalizedEmail);
         if (teacher != null && matches(password, teacher.getPasswordTeacher())) {
+            // Only said after the right password, so it does not reveal which e-mails belong to inactive teachers
+            if (!teacher.isActive()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, INACTIVE_TEACHER_MESSAGE);
+            }
             return Optional.of(new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(),
                     teacher.getNameTeacher(), teacher.getEmailTeacher()));
         }

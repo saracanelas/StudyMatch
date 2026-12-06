@@ -8,7 +8,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -144,5 +146,20 @@ class AuthControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(authService);
+    }
+
+    @Test
+    @DisplayName("A deactivated teacher gets 403 with the reason, and no session is created")
+    void inactiveTeacherReturns403() throws Exception {
+        // The service recognises the credentials but the teacher was deactivated by the administrator
+        when(authService.login(anyString(), anyString())).thenThrow(
+                new ResponseStatusException(HttpStatus.FORBIDDEN, AuthService.INACTIVE_TEACHER_MESSAGE));
+
+        login("{\"email\":\"" + VALID_EMAIL + "\",\"password\":\"" + VALID_PASSWORD + "\"}")
+                .andExpect(status().isForbidden())
+                // Same { error } format as the rest of the API, so the login page shows the message
+                .andExpect(jsonPath("$.error").value(AuthService.INACTIVE_TEACHER_MESSAGE))
+                // No session (no Set-Cookie): the teacher is not logged in
+                .andExpect(request().sessionAttributeDoesNotExist("SPRING_SECURITY_CONTEXT"));
     }
 }
