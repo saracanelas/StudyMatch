@@ -6,6 +6,14 @@ import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
 import com.studymatch.studymatch.repository.GroupRepository;
+import com.studymatch.studymatch.repository.QuizResultRepository;
+import com.studymatch.studymatch.service.ColdStartDistributionService;
+import com.studymatch.studymatch.service.EnrollmentService;
+import com.studymatch.studymatch.service.GroupConfigurationService;
+import com.studymatch.studymatch.service.GroupService;
+import com.studymatch.studymatch.service.RoleDistributionService;
+import com.studymatch.studymatch.service.StudentService;
+import com.studymatch.studymatch.service.TeacherService;
 import com.studymatch.studymatch.repository.RolePreferenceRepository;
 import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
@@ -46,7 +54,10 @@ class DataSeederRunTest {
         seeder = new DataSeeder(mock(CourseRepository.class), unitRepository, mock(TeacherRepository.class),
                 studentRepository, mock(StudentCurricularUnitRepository.class), mock(UnitEnrollmentRepository.class),
                 mock(GroupAssignmentRepository.class), mock(GroupConfigurationRepository.class),
-                mock(RolePreferenceRepository.class), mock(GroupRepository.class), transactionManager);
+                mock(RolePreferenceRepository.class), mock(GroupRepository.class), mock(QuizResultRepository.class),
+                mock(GroupConfigurationService.class), mock(GroupService.class), mock(RoleDistributionService.class),
+                mock(ColdStartDistributionService.class), mock(EnrollmentService.class), mock(StudentService.class),
+                mock(TeacherService.class), transactionManager);
     }
 
     @Test
