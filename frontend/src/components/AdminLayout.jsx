@@ -1,19 +1,14 @@
 import { Brand } from "./ui";
 import { cx } from "./cx";
 import {
-    BellIcon,
     BookIcon,
     BuildingIcon,
     CapIcon,
     ChevronRightIcon,
-    ChevronUpDownIcon,
     GridIcon,
     GroupsIcon,
-    HelpIcon,
-    HistoryIcon,
     LogoutIcon,
     ShareIcon,
-    SlidersIcon,
     TeacherIcon,
     UsersIcon,
 } from "./Icons";
@@ -30,20 +25,6 @@ const NAV_SECTIONS = [
             { label: "Docentes", icon: TeacherIcon, section: "teachers" },
             { label: "Grupos", icon: GroupsIcon, section: "groups" },
             { label: "Grupos formados", icon: BookIcon, section: "savedGroups" },
-        ],
-    },
-    {
-        title: "Área do aluno (teste)",
-        items: [
-            { label: "Preferências de roles", icon: BellIcon, section: "rolePreferences" },
-            { label: "O meu grupo", icon: UsersIcon, section: "studentGroup" },
-        ],
-    },
-    {
-        title: "Espaço de trabalho",
-        items: [
-            { label: "Atividade", icon: HistoryIcon },
-            { label: "Definições", icon: SlidersIcon },
         ],
     },
 ];
@@ -93,8 +74,6 @@ const SECTION_LABELS = {
     teachers: "Docentes",
     groups: "Configuração de grupos",
     savedGroups: "Grupos formados",
-    rolePreferences: "Preferências de roles",
-    studentGroup: "O meu grupo",
 };
 
 /**
@@ -119,7 +98,6 @@ export default function AdminLayout({ adminEmail, onLogout, section, onNavigate,
                         <span className="block text-[13px] leading-tight font-semibold">Administração académica</span>
                         <span className="block truncate text-[11px] text-muted">Cursos, UCs e estudantes</span>
                     </span>
-                    <ChevronUpDownIcon size={14} className="shrink-0 text-muted" />
                 </div>
 
                 <nav className="mt-6 flex flex-col gap-1">
@@ -148,19 +126,7 @@ export default function AdminLayout({ adminEmail, onLogout, section, onNavigate,
                 </nav>
 
                 <div className="mt-auto">
-                    <div className="rounded-xl bg-rose p-3.5">
-                        <ShareIcon size={18} className="text-brand" />
-                        <p className="mt-3 text-[13px] font-semibold">Boas ligações começam aqui.</p>
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
-                            Organize a oferta académica para formar melhores grupos.
-                        </p>
-                    </div>
-
-                    <div className="mt-5 border-b border-line pb-4">
-                        <NavItem label="Centro de ajuda" icon={HelpIcon} />
-                    </div>
-
-                    <div className="mt-4 flex items-center gap-2.5 px-1">
+                    <div className="border-t border-line pt-4 flex items-center gap-2.5 px-1">
                         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-rose text-[11px] font-semibold text-rose-ink">
                             {initialsFromEmail(adminEmail)}
                         </span>
@@ -192,10 +158,6 @@ export default function AdminLayout({ adminEmail, onLogout, section, onNavigate,
                         <span className="font-medium text-ink">{SECTION_LABELS[section]}</span>
                     </nav>
                     <div className="flex items-center gap-4">
-                        <span className="h-6 w-px bg-line" />
-                        <button type="button" aria-label="Notificações" className="text-muted hover:text-ink">
-                            <BellIcon size={18} />
-                        </button>
                         <button
                             type="button"
                             onClick={onLogout}
