@@ -3,6 +3,7 @@ package com.studymatch.studymatch.security;
 import com.studymatch.studymatch.dto.AuthResult;
 import com.studymatch.studymatch.model.Admin;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.Course;
 import com.studymatch.studymatch.model.Student;
 import com.studymatch.studymatch.model.StudentCurricularUnit;
 import com.studymatch.studymatch.model.Teacher;
@@ -11,6 +12,7 @@ import com.studymatch.studymatch.repository.AdminRepository;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
 import com.studymatch.studymatch.service.AuthService;
+import com.studymatch.studymatch.repository.CourseRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
 import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -56,6 +58,7 @@ class SecurityIntegrationTest {
     @Autowired private TeacherRepository teacherRepository;
     @Autowired private CurricularUnitRepository unitRepository;
     @Autowired private StudentRepository studentRepository;
+    @Autowired private CourseRepository courseRepository;
     @Autowired private StudentCurricularUnitRepository enrollmentRepository;
 
 
@@ -805,4 +808,141 @@ class SecurityIntegrationTest {
                         .andExpect(jsonPath("$[0].birthday").doesNotExist())
                         .andExpect(jsonPath("$[0].gradeAverage").doesNotExist());
         }
+
+    // Inactive students (deactivated by the administrator)
+
+    /** Saves a student with the given number and e-mail and the password "Passwordteste123". */
+    private Student savedStudent(String number, String email) {
+        Student student = new Student(null, number, "Aluno Ativacao", email, 2024);
+        student.setPasswordStudent(new BCryptPasswordEncoder().encode("Passwordteste123"));
+        return studentRepository.save(student);
+    }
+
+    @Test
+    @DisplayName("Só o administrador pode ativar e desativar estudantes")
+    void onlyAdminActivatesAndDeactivatesStudents() throws Exception {
+        Student student = savedStudent("ATIVA001", "aluno.permissoes@studymatch.pt");
+        String deactivate = "/api/students/" + student.getIdStudent() + "/deactivate";
+        String activate = "/api/students/" + student.getIdStudent() + "/activate";
+
+        // Without a session: 401; teacher or student: 403
+        mockMvc.perform(patch(deactivate)).andExpect(status().isUnauthorized());
+        mockMvc.perform(patch(deactivate).with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(patch(activate).with(as(STUDENT))).andExpect(status().isForbidden());
+
+        // The administrator can do both
+        mockMvc.perform(patch(deactivate).with(as(ADMIN)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(patch(activate).with(as(ADMIN)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+    }
+
+    @Test
+    @DisplayName("Um estudante desativado não consegue iniciar sessão e volta a conseguir depois de ativado")
+    void inactiveStudentCannotLogIn() throws Exception {
+        Student student = savedStudent("ATIVA002", "aluno.login@studymatch.pt");
+        mockMvc.perform(patch("/api/students/" + student.getIdStudent() + "/deactivate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+
+        // Right password, but inactive: 403 with the reason and no session is created
+        MvcResult refused = loginAs("aluno.login@studymatch.pt");
+        assertThat(refused.getResponse().getStatus()).isEqualTo(403);
+        assertThat(refused.getResponse().getContentAsString()).contains("desativada");
+        assertThat(refused.getRequest().getSession(false)).isNull();
+
+        // Activated again: the login works as before
+        mockMvc.perform(patch("/api/students/" + student.getIdStudent() + "/activate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+        assertThat(loginAs("aluno.login@studymatch.pt").getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Um estudante desativado com sessão aberta perde o acesso no pedido seguinte")
+    void deactivatedStudentLosesOpenSession() throws Exception {
+        Student student = savedStudent("ATIVA003", "aluno.sessao@studymatch.pt");
+        String ownNotifications = "/api/students/ATIVA003/notifications";
+
+        // The student logs in and can read their own notifications
+        MockHttpSession session = (MockHttpSession) loginAs("aluno.sessao@studymatch.pt").getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        mockMvc.perform(get(ownNotifications).session(session)).andExpect(status().isOk());
+
+        // Meanwhile the administrator deactivates them
+        mockMvc.perform(patch("/api/students/" + student.getIdStudent() + "/deactivate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+
+        // Next request with the same session: 401 with the reason, and the session is closed
+        mockMvc.perform(get(ownNotifications).session(session))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value(AuthService.INACTIVE_STUDENT_MESSAGE));
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Um estudante inativo não pode ser editado (409) até ser ativado")
+    void inactiveStudentCannotBeEdited() throws Exception {
+        Course course = courseRepository.save(new Course(null, "ATIV", "Curso Ativacao"));
+        Student student = savedStudent("ATIVA004", "aluno.editar@studymatch.pt");
+        String url = "/api/students/" + student.getIdStudent();
+        String body = "{\"numberStudent\":\"ATIVA004\",\"nameStudent\":\"Outro Nome\","
+                + "\"emailStudent\":\"aluno.editar@studymatch.pt\",\"enrollmentYear\":2024,"
+                + "\"course\":{\"idCourse\":" + course.getIdCourse() + "}}";
+        mockMvc.perform(patch(url + "/deactivate").with(as(ADMIN))).andExpect(status().isOk());
+
+        // While inactive: 409 and the name stays the same
+        mockMvc.perform(put(url).with(as(ADMIN)).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Não é possível editar um estudante inativo. Ative-o primeiro."));
+        mockMvc.perform(get(url).with(as(ADMIN)))
+                .andExpect(jsonPath("$.nameStudent").value("Aluno Ativacao"))
+                .andExpect(jsonPath("$.active").value(false));
+
+        // Activated again: it can be edited
+        mockMvc.perform(patch(url + "/activate").with(as(ADMIN))).andExpect(status().isOk());
+        mockMvc.perform(put(url).with(as(ADMIN)).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nameStudent").value("Outro Nome"));
+    }
+
+    @Test
+    @DisplayName("Desativar tira o estudante das UCs mas mantém as notas; reativado não volta às UCs sozinho")
+    void deactivatedStudentLeavesUnitsButKeepsGrades() throws Exception {
+        // Student associated with a unit, with a grade in that unit
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "ATIV2", "UC do estudante desativado"));
+        Student student = savedStudent("ATIVA005", "aluno.ucs@studymatch.pt");
+        String students = "/api/units/" + unit.getIdUnit() + "/students";
+        mockMvc.perform(post(students).with(as(ADMIN)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentNumber\":\"ATIVA005\"}"))
+                .andExpect(status().isCreated());
+        StudentCurricularUnit graded = new StudentCurricularUnit(student, unit);
+        graded.setCuGrade(16.0);
+        enrollmentRepository.save(graded);
+
+        mockMvc.perform(patch("/api/students/" + student.getIdStudent() + "/deactivate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+
+        // No longer in the unit: it moved to the removed students of the unit
+        mockMvc.perform(get(students).with(as(ADMIN)))
+                .andExpect(jsonPath("$[?(@ == 'ATIVA005')]").isEmpty());
+        mockMvc.perform(get(students + "/inactive").with(as(ADMIN)))
+                .andExpect(jsonPath("$[?(@ == 'ATIVA005')]").isNotEmpty());
+        // The history stays: the grade is still there
+        assertThat(enrollmentRepository.findByStudent_IdStudent(student.getIdStudent()))
+                .extracting(StudentCurricularUnit::getCuGrade).containsExactly(16.0);
+
+        // While inactive, the student cannot be associated with the unit again
+        mockMvc.perform(post(students + "/ATIVA005/reactivate").with(as(ADMIN)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("O aluno ATIVA005 está desativado. Ative-o primeiro."));
+
+        // Activated again: still out of the unit, until the administrator reactivates them there
+        mockMvc.perform(patch("/api/students/" + student.getIdStudent() + "/activate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(students).with(as(ADMIN)))
+                .andExpect(jsonPath("$[?(@ == 'ATIVA005')]").isEmpty());
+        mockMvc.perform(post(students + "/ATIVA005/reactivate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(students).with(as(ADMIN)))
+                .andExpect(jsonPath("$[?(@ == 'ATIVA005')]").isNotEmpty());
+    }
 }
