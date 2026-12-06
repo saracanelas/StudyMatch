@@ -45,6 +45,11 @@ public class Teacher {
     )
     private List<CurricularUnit> curricularUnits = new ArrayList<>();
 
+    // False when the administrator deactivates the teacher: they can no longer log in or use the system.
+    // The default keeps the teachers created before this column existed active
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean active = true;
+
 
     /**
      * Empty constructor required by JPA.
@@ -108,7 +113,21 @@ public class Teacher {
         this.emailTeacher = emailTeacher;
     }
 
-    public void setPasswordTeacher(String passwordTeacher) { 
-        this.passwordTeacher = passwordTeacher; 
+    public void setPasswordTeacher(String passwordTeacher) {
+        this.passwordTeacher = passwordTeacher;
+    }
+
+    /**
+     * Returns true if the teacher is active, i.e. can log in and use the system.
+     */
+    public boolean isActive() {
+        return active;
+    }
+
+    /**
+     * Activates (true) or deactivates (false) the teacher.
+     */
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }

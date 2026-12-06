@@ -286,4 +286,68 @@ class TeacherControllerTest {
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(teacherService);
     }
+
+    @Test
+    @DisplayName("PATCH /api/teachers/{id}/deactivate returns the teacher marked as inactive")
+    void deactivate() throws Exception {
+        // The service deactivates teacher 1 and returns him with active = false
+        when(teacherService.setActive(1L, false))
+                .thenReturn(new TeacherResponse(1L, "Rui Silva", "rui@studymatch.pt", List.of(), false));
+
+        mockMvc.perform(patch("/api/teachers/1/deactivate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idTeacher").value(1))
+                .andExpect(jsonPath("$.active").value(false));
+        // The endpoint asked the service to deactivate (false), not to activate
+        verify(teacherService).setActive(1L, false);
+    }
+
+    @Test
+    @DisplayName("PATCH /api/teachers/{id}/activate returns the teacher marked as active")
+    void activate() throws Exception {
+        when(teacherService.setActive(1L, true)).thenReturn(rui());
+
+        mockMvc.perform(patch("/api/teachers/1/activate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+        verify(teacherService).setActive(1L, true);
+    }
+
+    @Test
+    @DisplayName("PATCH deactivate / activate of an unknown teacher returns 404 with { error }")
+    void setActiveNotFound() throws Exception {
+        // There is no teacher 99
+        when(teacherService.setActive(eq(99L), anyBoolean()))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Docente 99 não encontrado"));
+
+        mockMvc.perform(patch("/api/teachers/99/deactivate"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Docente 99 não encontrado"));
+        mockMvc.perform(patch("/api/teachers/99/activate"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("The list of teachers says whether each one is active")
+    void listShowsActive() throws Exception {
+        // One active and one inactive teacher
+        when(teacherService.getAllTeachers()).thenReturn(List.of(rui(),
+                new TeacherResponse(2L, "Ana Costa", "ana@studymatch.pt", List.of(), false)));
+
+        mockMvc.perform(get("/api/teachers"))
+                .andExpect(jsonPath("$[0].active").value(true))
+                .andExpect(jsonPath("$[1].active").value(false));
+    }
+
+    @Test
+    @DisplayName("PUT /api/teachers/{id} of an inactive teacher returns 409 with { error }")
+    void updateInactiveTeacher() throws Exception {
+        // The service refuses: teacher 1 is inactive
+        when(teacherService.updateTeacher(eq(1L), any(TeacherRequest.class))).thenThrow(new ResponseStatusException(
+                HttpStatus.CONFLICT, "Não é possível editar um docente inativo. Ative-o primeiro."));
+
+        mockMvc.perform(put("/api/teachers/1").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Não é possível editar um docente inativo. Ative-o primeiro."));
+    }
 }

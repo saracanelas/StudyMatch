@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createEnrollment, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
+import { activateTeacher, createEnrollment, deactivateTeacher, deleteAdmin, getAllAdmins, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
 import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
@@ -94,6 +94,57 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
 
     const handleUnenroll = (enrollment) =>
         changeEnrollments(() => unenrollStudent(enrollment.id), "Inscrição anulada.");
+
+    // ---------- Teachers: activate / deactivate ----------
+
+    /**
+     * Asks for confirmation (saying which units the teacher loses), deactivates the teacher and confirms it
+     * afterwards. The units are removed from the teacher and must be associated with another one.
+     */
+    async function handleDeactivateTeacher(teacher) {
+        const unitCodes = teacher.unitIds
+            .map((id) => data.units.find((unit) => unit.id === id)?.code)
+            .filter(Boolean)
+            .join(", ");
+        const unitsWarning = unitCodes
+            ? `As UCs ${unitCodes} deixam de lhe estar atribuídas e terão de ser associadas a outro docente. `
+            : "";
+        const confirmed = window.confirm(
+            `Tem a certeza que pretende desativar o docente ${teacher.name}?\n\n` +
+                "Deixa de conseguir iniciar sessão e, se tiver uma sessão aberta, perde o acesso. " +
+                unitsWarning +
+                "Pode voltar a ativá-lo mais tarde, mas fica sem UCs."
+        );
+        if (!confirmed) return;
+        try {
+            await deactivateTeacher(teacher.id);
+            showToast(
+                "success",
+                unitCodes
+                    ? `Docente ${teacher.name} desativado. Já não consegue aceder ao sistema; associe as UCs ${unitCodes} a outro docente.`
+                    : `Docente ${teacher.name} desativado. Já não consegue aceder ao sistema.`
+            );
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
+
+    /** Asks for confirmation and activates the teacher again, who comes back with no units. */
+    async function handleActivateTeacher(teacher) {
+        const confirmed = window.confirm(
+            `Ativar o docente ${teacher.name}? Volta a conseguir iniciar sessão, mas sem UCs atribuídas. ` +
+                "Pode atribuir-lhas depois em \"Editar\"."
+        );
+        if (!confirmed) return;
+        try {
+            await activateTeacher(teacher.id);
+            showToast("success", `Docente ${teacher.name} ativado, sem UCs. Pode atribuir-lhas em "Editar".`);
+            await reload();
+        } catch (error) {
+            showToast("error", error.message);
+        }
+    }
 
     // ---------- Administrators ----------
 
@@ -253,6 +304,8 @@ export default function AdminMenu({ adminId, adminEmail, onLogout, onOwnDataChan
                             lastUpdated={lastUpdated}
                             onNewTeacher={() => setForm({ type: "teacher", id: null })}
                             onEditTeacher={(id) => setForm({ type: "teacher", id })}
+                            onDeactivateTeacher={handleDeactivateTeacher}
+                            onActivateTeacher={handleActivateTeacher}
                         />
                     ) : section === "unitStudents" ? (
                         <UnitStudentsPage units={units} students={students} onNotify={showToast} />
