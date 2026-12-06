@@ -8,6 +8,10 @@ import java.util.List;
  */
 public record StudentGradesResponse(Double gradeAverage, List<UnitGrade> units) {
 
-    /** One enrolled unit with the grade of the student in it. */
-    public record UnitGrade(Long idUnit, String codeUnit, String nameUnit, Integer ects, Double grade) {}
+    /**
+     * One enrolled unit with the grade of the student in it: the best one, if they took the unit in more than one
+     * academic year, and {@code academicYear} is the year of that grade.
+     */
+    public record UnitGrade(Long idUnit, String codeUnit, String nameUnit, Integer ects, Double grade,
+                            String academicYear) {}
 }

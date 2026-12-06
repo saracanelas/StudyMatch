@@ -79,6 +79,15 @@ public class DataSeeder implements ApplicationRunner {
     static final Set<Integer> COLD_START_STUDENTS = Set.of(22, 23, 34);
     /** Students whose index is a multiple of this one never answered the quiz, so they have no preferences. */
     static final int NO_PREFERENCE_EVERY = 5;
+
+    /**
+     * Students 7, 17, 27, 37… (index % RETAKE_EVERY == RETAKE_REMAINDER) failed their first unit last academic year with
+     * {@link #FAILED_GRADE} and take it again this year, so the best grade is the one that counts (cold start
+     * students excluded: they have no grades).
+     */
+    static final int RETAKE_EVERY = 10;
+    static final int RETAKE_REMAINDER = 7;
+    static final double FAILED_GRADE = 7.0;
     /** The role most ES students put first, far more than the groups have room for. */
     static final String CONTESTED_ROLE = "Líder";
     static final String SEED_PASSWORD = "Passwordteste123";
@@ -306,6 +315,12 @@ public class DataSeeder implements ApplicationRunner {
             StudentCurricularUnit enrollment = new StudentCurricularUnit(student, units.get(code));
             enrollment.setCuGrade(gradeOf(index, position, random));
             enrollments.add(studentUnitRepository.save(enrollment));
+            if (position == 0 && index % RETAKE_EVERY == RETAKE_REMAINDER && !COLD_START_STUDENTS.contains(index)) {
+                StudentCurricularUnit failed = new StudentCurricularUnit(student, units.get(code),
+                        AcademicYears.previous(AcademicYears.current()));
+                failed.setCuGrade(FAILED_GRADE);
+                enrollments.add(studentUnitRepository.save(failed));
+            }
             unitEnrollmentRepository.save(new UnitEnrollment(units.get(code), number, AcademicYears.current()));
             studentsByUnit.get(code).add(index);
         }

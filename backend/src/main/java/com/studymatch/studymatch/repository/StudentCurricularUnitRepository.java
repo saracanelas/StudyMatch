@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface StudentCurricularUnitRepository extends JpaRepository<StudentCurricularUnit, Long> {
@@ -32,7 +33,14 @@ public interface StudentCurricularUnitRepository extends JpaRepository<StudentCu
     List<StudentCurricularUnit> findByStudent_ActiveTrue();
 
     /**
-     * Returns true if the student is already enrolled in the curricular unit.
+     * Returns true if the student is already enrolled in the curricular unit in the given academic year.
      */
-    boolean existsByStudent_IdStudentAndCurricularUnit_IdUnit(Long idStudent, Long idUnit);
+    boolean existsByStudent_IdStudentAndCurricularUnit_IdUnitAndAcademicYear(Long idStudent, Long idUnit,
+                                                                            String academicYear);
+
+    /**
+     * Returns the enrollment of a student, by number, in a curricular unit in the given academic year, if any.
+     */
+    Optional<StudentCurricularUnit> findByStudent_NumberStudentAndCurricularUnit_IdUnitAndAcademicYear(
+            String numberStudent, Long idUnit, String academicYear);
 }
