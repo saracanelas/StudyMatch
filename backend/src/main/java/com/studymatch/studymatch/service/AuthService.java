@@ -26,7 +26,7 @@ public class AuthService {
 
     /** Shown to a deactivated student, when logging in and when their open session is ended. */
     public static final String INACTIVE_STUDENT_MESSAGE =
-            "A sua conta de estudante está desativada. Contacte a administração.";
+            "A tua conta de estudante está desativada. Contacta a administração.";
 
     private final AdminRepository adminRepository;
     private final TeacherRepository teacherRepository;

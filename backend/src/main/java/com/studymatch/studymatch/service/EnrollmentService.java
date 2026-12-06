@@ -220,14 +220,12 @@ public class EnrollmentService {
      * Removes a student from every unit they are associated with in the current academic year, as
      * {@link #removeStudent} does for one unit: the enrollments and the places in that year's saved groups become
      * inactive, and the history (previous years, role preferences, quiz answers, grades) is kept.
-     * Used when the administrator deactivates the student. Returns the codes of the units the student was removed from.
+     * Used when the administrator deactivates the student.
      */
     @Transactional
-    public List<String> removeStudentFromAllUnits(String studentNumber) {
-        List<UnitEnrollment> enrollments = enrollmentRepository
-                .findByStudentNumberAndAcademicYearAndActiveTrue(studentNumber, AcademicYears.current());
-        enrollments.forEach(enrollment -> setActive(enrollment, false));
-        return enrollments.stream().map(enrollment -> enrollment.getCurricularUnit().getCodeUnit()).toList();
+    public void removeStudentFromAllUnits(String studentNumber) {
+        enrollmentRepository.findByStudentNumberAndAcademicYearAndActiveTrue(studentNumber, AcademicYears.current())
+                .forEach(enrollment -> setActive(enrollment, false));
     }
 
     /**

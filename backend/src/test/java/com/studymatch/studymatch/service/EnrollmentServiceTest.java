@@ -355,10 +355,9 @@ class EnrollmentServiceTest {
         StudentGroup place = placeInGroup("Projeto 1", "12345", true);
         givenPlaces("12345", place);
 
-        List<String> removedFrom = service.removeStudentFromAllUnits("12345");
+        service.removeStudentFromAllUnits("12345");
 
         // Both enrollments and the group place become inactive (not deleted: the history stays)
-        assertEquals(List.of("SQ", "AL"), removedFrom);
         assertFalse(inSq.isActive());
         assertFalse(inAl.isActive());
         assertFalse(place.isActive());

@@ -31,7 +31,7 @@ public class StudentCurricularUnitController {
     }
 
     /**
-     * GET /api/enrollments - lists every enrollment with its student, unit and grade.
+     * GET /api/enrollments - lists every enrollment of the active students with its student, unit and grade.
      */
     @GetMapping("/enrollments")
     public List<StudentCurricularUnit> getAllEnrollments() {
@@ -39,7 +39,7 @@ public class StudentCurricularUnitController {
     }
 
     /**
-     * GET /api/units/{id}/enrollments - lists the students enrolled in a curricular unit, with their grades.
+     * GET /api/units/{id}/enrollments - lists the active students enrolled in a curricular unit, with their grades.
      */
     @GetMapping("/units/{id}/enrollments")
     @PreAuthorize("hasRole('ADMIN') or @access.teachesUnit(#id)")
@@ -54,7 +54,8 @@ public class StudentCurricularUnitController {
     }
 
     /**
-     * GET /api/students/{id}/enrollments - lists the curricular units a student is enrolled in, with the grades.
+     * GET /api/students/{id}/enrollments - lists the curricular units a student is enrolled in, with the grades
+     * (empty while the student is inactive).
      */
     @GetMapping("/students/{id}/enrollments")
     public ResponseEntity<?> getEnrollmentsOfStudent(@PathVariable Long id) {
@@ -95,7 +96,8 @@ public class StudentCurricularUnitController {
 
     /**
      * PUT /api/enrollments/{id}/grade - registers or updates the grade, e.g. { "grade": 15.5 } ({ "grade": null } clears it).
-     * Returns 400 if the grade is not between 0 and 20 and 404 if the enrollment does not exist.
+     * Returns 400 if the grade is not between 0 and 20, 404 if the enrollment does not exist and 409 if the student
+     * was deactivated.
      */
     @PutMapping("/enrollments/{id}/grade")
     @PreAuthorize("hasRole('TEACHER') and @access.teachesUnitOfEnrollment(#id)")
@@ -109,7 +111,7 @@ public class StudentCurricularUnitController {
     }
 
     /**
-     * DELETE /api/enrollments/{id} - removes an enrollment (and its grade).
+     * DELETE /api/enrollments/{id} - removes an enrollment (and its grade); 409 if the student is inactive.
      */
     @DeleteMapping("/enrollments/{id}")
     public ResponseEntity<?> unenroll(@PathVariable Long id) {

@@ -1145,4 +1145,62 @@ class SecurityIntegrationTest {
         mockMvc.perform(get(students).with(as(ADMIN)))
                 .andExpect(jsonPath("$[?(@ == 'ATIVA005')]").isNotEmpty());
     }
+
+    @Test
+    @DisplayName("O histórico de um estudante inativo fica guardado mas não é visível; volta a aparecer quando é reativado")
+    void inactiveStudentHistoryIsHiddenUntilReactivated() throws Exception {
+        // A unit with its teacher and a student enrolled in it with grade 14
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "ATIV3", "UC do histórico escondido"));
+        AuthResult unitTeacher = teacherOf(unit, "Docente Historico", "docente.historico@studymatch.pt");
+        StudentCurricularUnit enrollment = enrolledStudent(unit, "ATIVA006", "aluno.historico@studymatch.pt");
+        enrollment.setCuGrade(14.0);
+        enrollmentRepository.save(enrollment);
+        Long idStudent = enrollment.getStudent().getIdStudent();
+        String unitEnrollments = "/api/units/" + unit.getIdUnit() + "/enrollments";
+        String grade = "/api/enrollments/" + enrollment.getIdEnrollment() + "/grade";
+
+        mockMvc.perform(patch("/api/students/" + idStudent + "/deactivate").with(as(ADMIN))).andExpect(status().isOk());
+
+        // The teacher of the unit no longer sees the student in "Alunos e notas"
+        mockMvc.perform(get(unitEnrollments).with(as(unitTeacher)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        // Changing the grade gives 409 and the grade stays 14
+        mockMvc.perform(put(grade).with(as(unitTeacher)).contentType(MediaType.APPLICATION_JSON).content("{\"grade\":18}"))
+                .andExpect(status().isConflict());
+        assertThat(enrollmentRepository.findById(enrollment.getIdEnrollment()).orElseThrow().getCuGrade()).isEqualTo(14.0);
+        // The administrator does not receive the enrollments either: per unit, in the full list and per student
+        mockMvc.perform(get(unitEnrollments).with(as(ADMIN))).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/enrollments").with(as(ADMIN)))
+                .andExpect(jsonPath("$[?(@.idEnrollment == " + enrollment.getIdEnrollment() + ")]").isEmpty());
+        mockMvc.perform(get("/api/students/" + idStudent + "/enrollments").with(as(ADMIN)))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        // Reactivated: everything is visible again, with the same grade, and the teacher can grade again
+        mockMvc.perform(patch("/api/students/" + idStudent + "/activate").with(as(ADMIN))).andExpect(status().isOk());
+        mockMvc.perform(get(unitEnrollments).with(as(unitTeacher)))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].numberStudent").value("ATIVA006"))
+                .andExpect(jsonPath("$[0].cuGrade").value(14.0));
+        mockMvc.perform(get("/api/enrollments").with(as(ADMIN)))
+                .andExpect(jsonPath("$[?(@.idEnrollment == " + enrollment.getIdEnrollment() + ")]").isNotEmpty());
+        mockMvc.perform(get("/api/students/" + idStudent + "/enrollments").with(as(ADMIN)))
+                .andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(put(grade).with(as(unitTeacher)).contentType(MediaType.APPLICATION_JSON).content("{\"grade\":18}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Um estudante inativo com a palavra-passe errada recebe a resposta normal, sem saber que está desativado")
+    void inactiveStudentWithWrongPasswordGetsTheUsualAnswer() throws Exception {
+        Student student = savedStudent("ATIVA007", "aluno.errada@studymatch.pt");
+        mockMvc.perform(patch("/api/students/" + student.getIdStudent() + "/deactivate").with(as(ADMIN)))
+                .andExpect(status().isOk());
+
+        // Wrong password: the usual 401, with no word about the account being deactivated
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"aluno.errada@studymatch.pt\",\"password\":\"PalavraErrada1\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Email ou palavra-passe incorretos"));
+    }
 }
