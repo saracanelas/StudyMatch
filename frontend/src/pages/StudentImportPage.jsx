@@ -2,18 +2,8 @@ import { useState } from "react";
 import { createStudent } from "../api";
 import { Button, Card, ErrorBanner, Field, FormPage, Notice, SectionTitle } from "../components/ui";
 import { PlusIcon } from "../components/Icons";
-import { CSV_TEMPLATE, checkFile, parseCsv, readStudents } from "../components/importStudentsCsv";
-
-/** Makes the browser download the example file. */
-function downloadTemplate() {
-    const blob = new Blob(["\uFEFF" + CSV_TEMPLATE], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "estudantes-exemplo.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-}
+import { CSV_TEMPLATE, checkFile, decodeCsv, parseCsv, readStudents } from "../components/importStudentsCsv";
+import { downloadCsv } from "../components/exportCsv";
 
 /**
  * "Importar estudantes" page: reads a CSV file, shows what can and cannot be imported and creates the students
@@ -48,7 +38,7 @@ export default function StudentImportPage({ courses, onCancel, onFinished }) {
             return;
         }
         try {
-            const rows = parseCsv(await file.text());
+             const rows = parseCsv(decodeCsv(await file.arrayBuffer()));
             setFileName(file.name);
             setParsed(readStudents(rows, courses));
         } catch {
@@ -79,8 +69,9 @@ export default function StudentImportPage({ courses, onCancel, onFinished }) {
         setResult({ created, failed });
     }
 
-    /** Closes the page; after an import the lists must be reloaded. */
+      /** Closes the page; after an import the lists must be reloaded. Not allowed while students are being created. */
     function close() {
+        if (isImporting) return;
         if (result) onFinished(result.created);
         else onCancel();
     }
@@ -104,7 +95,7 @@ export default function StudentImportPage({ courses, onCancel, onFinished }) {
                             <PlusIcon size={18} />
                             {isImporting
                                 ? `A importar… ${progress}/${parsed.students.length}`
-                                : `Importar ${parsed?.students.length ?? 0} estudantes`}
+                                : `Importar ${parsed?.students.length ?? 0} estudante(s)`}
                         </Button>
                     )}
                 </>
@@ -123,8 +114,12 @@ export default function StudentImportPage({ courses, onCancel, onFinished }) {
                 <Notice>
                     Ficheiro .csv (máximo 1 MB), com cabeçalho e separado por “;”. Colunas obrigatórias:{" "}
                     <strong>numero, nome, email, ano, curso</strong> (código do curso). Opcional:{" "}
-                    <strong>nascimento</strong> (AAAA-MM-DD).{" "}
-                    <button type="button" onClick={downloadTemplate} className="font-semibold text-brand underline">
+                    <strong>nascimento</strong> (DD/MM/AAAA ou AAAA-MM-DD).{" "}
+                    <button
+                        type="button"
+                        onClick={() => downloadCsv("estudantes-exemplo.csv", CSV_TEMPLATE)}
+                        className="font-semibold text-brand underline"
+                    >
                         Descarregar ficheiro de exemplo
                     </button>
                 </Notice>

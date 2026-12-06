@@ -7,7 +7,29 @@ export const CSV_TEMPLATE =
 
 const REQUIRED_COLUMNS = ["numero", "nome", "email", "ano", "curso"];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TODAY = new Date().toISOString().slice(0, 10);
+
+/** Today as AAAA-MM-DD in the local time zone, worked out when it is called and not when the module loads. */
+function today() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Converts a date written as DD/MM/AAAA (the way Excel in Portugal saves it, with or without leading zeros) or
+ * as AAAA-MM-DD to AAAA-MM-DD. Returns null when the text is not a real date.
+ */
+function toIsoDate(text) {
+    const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+    const portuguese = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+    if (!iso && !portuguese) return null;
+
+    const [year, month, day] = (iso ? [iso[1], iso[2], iso[3]] : [portuguese[3], portuguese[2], portuguese[1]]).map(Number);
+    // Date rolls impossible days over (31/02 becomes March), so the date is real only if it comes back the same
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
 
 /** Lower case without accents, so "Número" and "numero" are the same column. */
 const normalize = (text) =>
@@ -23,6 +45,19 @@ export function checkFile(file) {
     if (file.size === 0) return "O ficheiro está vazio.";
     if (file.size > MAX_FILE_SIZE) return "O ficheiro é demasiado grande (máximo 1 MB).";
     return "";
+}
+
+/**
+ * Decodes the bytes of the file as text. Excel in Portugal saves "CSV (separado por vírgulas)" in Windows-1252,
+ * not in UTF-8, and read as UTF-8 "João" would become "Jo�o"; so when the bytes are not valid UTF-8 the file
+ * is read as Windows-1252.
+ */
+export function decodeCsv(buffer) {
+    try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+    } catch {
+        return new TextDecoder("windows-1252").decode(buffer);
+    }
 }
 
 /**
@@ -85,6 +120,7 @@ export function readStudents(rows, courses) {
     if (missing.length > 0) {
         return { students: [], errors: [], fileError: `Faltam colunas obrigatórias: ${missing.join(", ")}.` };
     }
+    const todayText = today();
 
     const coursesByCode = new Map(courses.map((course) => [course.code.trim().toLowerCase(), course]));
     const seenNumbers = new Set();
@@ -102,7 +138,8 @@ export function readStudents(rows, courses) {
         const email = value("email");
         const enrollmentYear = Number(value("ano"));
         const course = coursesByCode.get(value("curso").toLowerCase());
-        const birthday = value("nascimento");
+        const birthdayText = value("nascimento");
+        const birthday = birthdayText ? toIsoDate(birthdayText) : "";
         const problems = [];
 
         if (!number) problems.push("falta o número");
@@ -119,8 +156,8 @@ export function readStudents(rows, courses) {
             problems.push("ano inválido (1950 a 2100)");
         }
         if (!course) problems.push(`o curso "${value("curso")}" não existe`);
-        if (birthday && (!/^\d{4}-\d{2}-\d{2}$/.test(birthday) || birthday >= TODAY)) {
-            problems.push("data de nascimento inválida (AAAA-MM-DD, no passado)");
+        if (birthdayText && (birthday === null || birthday >= todayText)) {
+            problems.push("data de nascimento inválida (DD/MM/AAAA ou AAAA-MM-DD, no passado)");
         }
 
         if (problems.length > 0) {
