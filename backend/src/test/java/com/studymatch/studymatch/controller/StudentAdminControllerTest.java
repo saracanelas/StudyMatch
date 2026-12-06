@@ -35,7 +35,12 @@ class StudentAdminControllerTest {
     }
 
     private static final String VALID_BODY = "{\"numberStudent\":\"2024001\",\"nameStudent\":\"Ana\","
-            + "\"emailStudent\":\"ana@studymatch.pt\",\"enrollmentYear\":2024,\"birthday\":\"2004-05-01\"}";
+            + "\"emailStudent\":\"ana@studymatch.pt\",\"enrollmentYear\":2024,\"birthday\":\"2004-05-01\","
+            + "\"course\":{\"idCourse\":1}}";
+
+    /** VALID_BODY without the course. */
+    private static final String BODY_WITHOUT_COURSE = "{\"numberStudent\":\"2024001\",\"nameStudent\":\"Ana\","
+            + "\"emailStudent\":\"ana@studymatch.pt\",\"enrollmentYear\":2024}";
 
     private static Student ana() {
         return new Student(1L, "2024001", "Ana", "ana@studymatch.pt", 2024);
@@ -85,6 +90,46 @@ class StudentAdminControllerTest {
         mockMvc.perform(post("/api/students").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Já existe um estudante com o número 2024001"));
+    }
+
+    @Test
+    @DisplayName("POST /api/students without course returns 400 with { error: \"Indique o curso do estudante\" }")
+    void createWithoutCourse() throws Exception {
+        // The service refuses a student without a course (see StudentServiceTest)
+        when(studentService.createStudent(any(StudentRequest.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indique o curso do estudante"));
+
+        // The body passes the @Valid checks (the course has no @NotNull), so the service's 400 and
+        // Portuguese message reach the client unchanged
+        mockMvc.perform(post("/api/students").contentType(MediaType.APPLICATION_JSON).content(BODY_WITHOUT_COURSE))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Indique o curso do estudante"));
+    }
+
+    @Test
+    @DisplayName("POST /api/students with a course that does not exist returns 404 with { error }")
+    void createWithMissingCourse() throws Exception {
+        // Course 1 of VALID_BODY does not exist
+        when(studentService.createStudent(any(StudentRequest.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Curso 1 não encontrado"));
+
+        // The service's 404 and message reach the client
+        mockMvc.perform(post("/api/students").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Curso 1 não encontrado"));
+    }
+
+    @Test
+    @DisplayName("PUT /api/students/{id} without course returns 400 with the Portuguese message")
+    void updateWithoutCourse() throws Exception {
+        // Editing student 1 without a course is refused by the service
+        when(studentService.updateStudent(eq(1L), any(StudentRequest.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indique o curso do estudante"));
+
+        // Same 400 and message as when creating
+        mockMvc.perform(put("/api/students/1").contentType(MediaType.APPLICATION_JSON).content(BODY_WITHOUT_COURSE))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Indique o curso do estudante"));
     }
 
     @Test
