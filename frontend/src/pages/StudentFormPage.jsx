@@ -20,6 +20,8 @@ export default function StudentFormPage({ student, courses, onCancel, onSaved })
     });
     const [errorMessage, setErrorMessage] = useState("");
     const [isSaving, setIsSaving] = useState(false);
+    // The course is required (issue #106): without any course the student cannot be saved
+    const hasCourses = courses.length > 0;
 
     const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
 
@@ -60,7 +62,7 @@ export default function StudentFormPage({ student, courses, onCancel, onSaved })
             actions={
                 <>
                     <Button size="lg" onClick={onCancel}>Cancelar</Button>
-                    <Button size="lg" variant="primary" type="submit" disabled={isSaving}>
+                    <Button size="lg" variant="primary" type="submit" disabled={isSaving || !hasCourses}>
                         {isEditing ? <CheckIcon size={18} /> : <PlusIcon size={18} />}
                         {isSaving ? "A guardar…" : isEditing ? "Guardar alterações" : "Criar estudante"}
                     </Button>
@@ -100,15 +102,23 @@ export default function StudentFormPage({ student, courses, onCancel, onSaved })
                         onChange={update("enrollmentYear")}
                     />
                 </div>
+                {!hasCourses && (
+                    <Notice tone="rose">
+                        Ainda não existe nenhum curso. Crie primeiro um curso em “Cursos e UCs” para poder registar estudantes.
+                    </Notice>
+                )}
                 <div>
                     <label className="block">
-                        <span className="mb-2 block text-sm font-medium text-ink">Curso</span>
+                        <span className="mb-2 block text-sm font-medium text-ink">Curso *</span>
+                        {/* required + an empty first option: the browser does not submit while "Escolha um curso" is selected */}
                         <select
+                            required
                             value={form.courseId}
                             onChange={update("courseId")}
+                            disabled={!hasCourses}
                             className="h-12 w-full rounded-lg border border-line bg-field px-3 text-[15px] outline-none focus:border-brand focus:ring-3 focus:ring-brand/15"
                         >
-                            <option value="">Sem curso</option>
+                            <option value="">Escolha um curso</option>
                             {courses.map((course) => (
                                 <option key={course.id} value={course.id}>
                                     {course.code} · {course.name}

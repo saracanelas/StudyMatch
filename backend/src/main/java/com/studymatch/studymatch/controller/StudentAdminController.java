@@ -46,8 +46,8 @@ public class StudentAdminController {
     }
 
     /**
-     * POST /api/students - creates a student; the course is sent as { "course": { "idCourse": 1 } } or omitted.
-     * Returns 409 if the number or e-mail is taken and 404 if the course does not exist.
+     * POST /api/students - creates a student; the course is required, sent as { "course": { "idCourse": 1 } }.
+     * Returns 400 without a course, 409 if the number or e-mail is taken and 404 if the course does not exist.
      */
     @PostMapping
     public ResponseEntity<?> createStudent(@Valid @RequestBody StudentRequest newStudent) {
@@ -59,7 +59,8 @@ public class StudentAdminController {
     }
 
     /**
-     * PUT /api/students/{id} - changes the data of a student, or returns 404 / 409 with an error message.
+     * PUT /api/students/{id} - changes the data of a student, or returns 400 (no course) / 404 / 409 with an
+     * error message.
      */
     @PutMapping("/{id}")
     public ResponseEntity<?> updateStudent(@PathVariable Long id, @Valid @RequestBody StudentRequest updatedStudent) {

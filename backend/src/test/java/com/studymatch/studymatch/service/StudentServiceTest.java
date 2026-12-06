@@ -33,6 +33,8 @@ class StudentServiceTest {
     private CourseRepository courseRepository;
     private StudentService service;
     private static final String PASSWORD = "Password123";
+    // The course every request() sends; it exists in the mocked repository (the course is required, issue #106)
+    private static final Course LEI = new Course(1L, "LEI", "Computer Engineering");
 
     @BeforeEach
     void setUp() {
@@ -44,10 +46,13 @@ class StudentServiceTest {
         service = new StudentService(studentRepository, courseRepository,
                 new AccountEmails(adminRepository, teacherRepository, studentRepository));
         when(studentRepository.save(any(Student.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(LEI));
     }
 
+    /** A valid request in course 1 (LEI). */
     private static StudentRequest request(String number, String email) {
-        return new StudentRequest(number, "Student " + number, email, null, 2024, null, PASSWORD);
+        return new StudentRequest(number, "Student " + number, email, null, 2024,
+                new StudentRequest.CourseReference(1L), PASSWORD);
     }
 
     private static Student student(Long id, String number, String email) {
@@ -95,12 +100,34 @@ class StudentServiceTest {
     }
 
     @Test
-    @DisplayName("createStudent without course leaves the course empty")
+    @DisplayName("createStudent without course fails with 400 and the Portuguese message, and saves nothing")
     void createWithoutCourse() {
-        Student created = service.createStudent(request("1", "a@x.pt"));
+        // A valid student, except that no course is sent at all ("course" missing from the body)
+        StudentRequest sent = new StudentRequest("1", "Student 1", "a@x.pt", null, 2024, null, PASSWORD);
 
-        assertNull(created.getCourse());
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.createStudent(sent));
+
+        // 400 with the message the admin sees in the form
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("Indique o curso do estudante", ex.getReason());
+        // Refused before anything is looked up or saved
         verifyNoInteractions(courseRepository);
+        verify(studentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("createStudent with a course without id ({ \"course\": {} }) also fails with 400")
+    void createWithEmptyCourse() {
+        // The course object is sent, but without idCourse: for the service this is the same as no course
+        StudentRequest sent = new StudentRequest("1", "Student 1", "a@x.pt", null, 2024,
+                new StudentRequest.CourseReference(null), PASSWORD);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.createStudent(sent));
+
+        // Same 400 and message as when the course is missing, and nothing is saved
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("Indique o curso do estudante", ex.getReason());
+        verify(studentRepository, never()).save(any());
     }
 
     @Test
@@ -121,12 +148,14 @@ class StudentServiceTest {
     @Test
     @DisplayName("createStudent with a course that does not exist fails with 404")
     void createWithMissingCourse() {
+        // Course 9 does not exist in the repository
         when(courseRepository.findById(9L)).thenReturn(Optional.empty());
         StudentRequest sent = new StudentRequest("1", "Student 1", "a@x.pt", null, 2024,
                 new StudentRequest.CourseReference(9L), PASSWORD);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.createStudent(sent));
 
+        // 404 (the course id was sent but is unknown), and the student is not saved
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
         verify(studentRepository, never()).save(any());
     }
@@ -139,7 +168,8 @@ class StudentServiceTest {
         when(studentRepository.findById(1L)).thenReturn(Optional.of(stored));
         when(studentRepository.findByNumberStudent("1")).thenReturn(stored);
         when(studentRepository.findByEmailStudent("a@x.pt")).thenReturn(stored);
-        StudentRequest changes = new StudentRequest("1", "New name", "a@x.pt", null, 2022, null);
+        StudentRequest changes = new StudentRequest("1", "New name", "a@x.pt", null, 2022,
+                new StudentRequest.CourseReference(1L));
 
         Student result = service.updateStudent(1L, changes);
 
@@ -147,6 +177,45 @@ class StudentServiceTest {
         assertEquals("New name", result.getNameStudent());
         assertEquals(2022, result.getEnrollmentYear());
         assertEquals(13.0, result.getGradeAverage());
+        assertSame(LEI, result.getCourse());
+    }
+
+    @Test
+    @DisplayName("updateStudent without course fails with 400 and leaves the stored student unchanged")
+    void updateWithoutCourse() {
+        // Student 1 is stored in course LEI; the edit sends a new name but no course
+        Student stored = student(1L, "1", "a@x.pt");
+        stored.setCourse(LEI);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(stored));
+        StudentRequest changes = new StudentRequest("1", "New name", "a@x.pt", null, 2024, null);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.updateStudent(1L, changes));
+
+        // 400 with the Portuguese message
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("Indique o curso do estudante", ex.getReason());
+        // The course is checked before any field is copied, so the stored student keeps its name and course
+        assertEquals("Student 1", stored.getNameStudent());
+        assertSame(LEI, stored.getCourse());
+    }
+
+    @Test
+    @DisplayName("updateStudent with a course that does not exist fails with 404 and leaves the student unchanged")
+    void updateWithMissingCourse() {
+        // Student 1 is stored in course LEI; the edit moves them to course 9, which does not exist
+        Student stored = student(1L, "1", "a@x.pt");
+        stored.setCourse(LEI);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(stored));
+        when(courseRepository.findById(9L)).thenReturn(Optional.empty());
+        StudentRequest changes = new StudentRequest("1", "New name", "a@x.pt", null, 2024,
+                new StudentRequest.CourseReference(9L));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.updateStudent(1L, changes));
+
+        // 404, and the stored student keeps its name and its course
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals("Student 1", stored.getNameStudent());
+        assertSame(LEI, stored.getCourse());
     }
 
     @Test
