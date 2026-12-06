@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { createEnrollment, getAllCourses, getAllCurricularUnits, getAllEnrollments, getAllStudents, getAllTeachers, setEnrollmentGrade, unenrollStudent } from "./api";
 import AdminLayout from "./components/AdminLayout";
+import { nameFromEmail } from "./components/format";
 import Toast from "./components/Toast";
+import AdminOverviewPage from "./pages/AdminOverviewPage";
 import CatalogPage from "./pages/CatalogPage";
 import CourseFormPage from "./pages/CourseFormPage";
 import GroupConfigurationPage from "./pages/GroupConfigurationPage";
@@ -19,8 +21,9 @@ import UnitFormPage from "./pages/UnitFormPage";
  * shows the overview pages inside the sidebar layout and opens the create / edit forms as full pages.
  */
 export default function AdminMenu({ adminEmail, onLogout }) {
-    // Open page in the sidebar: "catalog" (Cursos e UCs), "students", "teachers", "unitStudents", "groups" or "savedGroups"
-    const [section, setSection] = useState("catalog");
+    // Open page in the sidebar: "overview" (Visão geral, the home page), "catalog" (Cursos e UCs), "students",
+    // "teachers", "unitStudents", "groups" or "savedGroups"
+    const [section, setSection] = useState("overview");
     // Open form: null, or { type: "course" | "unit" | "student"| "teacher", id } (id is null when creating)
     const [form, setForm] = useState(null);
 
@@ -169,7 +172,18 @@ export default function AdminMenu({ adminEmail, onLogout }) {
                     counts={{ students: students.length, teachers: teachers.length }}
 
                 >
-                    {section === "catalog" ? (
+                    {section === "overview" ? (
+                        <AdminOverviewPage
+                            firstName={nameFromEmail(adminEmail).split(" ")[0]}
+                            courses={courses}
+                            units={units}
+                            students={students}
+                            teachers={teachers}
+                            isLoading={isLoading}
+                            loadError={loadError}
+                            onNavigate={setSection}
+                        />
+                    ) : section === "catalog" ? (
                         <CatalogPage
                             courses={courses}
                             units={units}

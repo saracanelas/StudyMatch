@@ -1,4 +1,4 @@
-import { Brand } from "./ui";
+import { Brand, CountPill } from "./ui";
 import { cx } from "./cx";
 import { initials } from "./format";
 import { ArrowRightIcon, LogoutIcon } from "./Icons";
@@ -67,15 +67,22 @@ export default function UserLayout({ areaLabel, roleLabel, user, items, section,
     );
 }
 
-export function ShortcutCard({ icon: CardIcon, title, description, onClick }) {
+/**
+ * Card of a "Início" / "Visão geral" page that opens one section. `stat` is optional: a short number shown
+ * at the top right, e.g. "12 estudantes".
+ */
+export function ShortcutCard({ icon: CardIcon, title, description, stat, onClick }) {
     return (
         <button
             type="button"
             onClick={onClick}
             className="group flex flex-col items-start gap-3 rounded-xl border border-line bg-surface p-5 text-left transition-colors hover:border-brand/50"
         >
-            <span className="grid size-10 place-items-center rounded-lg bg-brand-soft text-brand">
-                <CardIcon size={20} />
+            <span className="flex w-full items-start justify-between gap-3">
+                <span className="grid size-10 place-items-center rounded-lg bg-brand-soft text-brand">
+                    <CardIcon size={20} />
+                </span>
+                {stat && <CountPill tone="brand">{stat}</CountPill>}
             </span>
             <span>
                 <span className="block text-base font-semibold">{title}</span>

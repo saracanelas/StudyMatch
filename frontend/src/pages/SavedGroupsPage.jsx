@@ -251,7 +251,7 @@ export default function SavedGroupsPage({ units, onNotify, isAdmin = false }) {
                     {isAdmin && (
                         <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-xs text-muted">
-                                Ação reservada ao administrador: eliminar para formar os grupos de novo.
+                                Ao eliminar os grupos, o docente da UC pode formá-los de novo.
                             </p>
                             <Button variant="danger" onClick={handleDelete}>
                                 Eliminar grupos
