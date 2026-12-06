@@ -117,8 +117,6 @@ class SecurityIntegrationTest {
                 Arguments.of(HttpMethod.GET, "/api/courses"),
                 Arguments.of(HttpMethod.POST, "/api/teachers"),
                 Arguments.of(HttpMethod.GET, "/api/students"),
-                Arguments.of(HttpMethod.DELETE, "/api/units/1/group-configuration"),
-                Arguments.of(HttpMethod.DELETE, "/api/units/1/groups"),
                 Arguments.of(HttpMethod.GET, "/api/students/20240001/quiz"));
     }
 
@@ -169,9 +167,43 @@ class SecurityIntegrationTest {
     @Test
     @DisplayName("Um docente recebe 403 na configuração e nos grupos de uma UC que não leciona")
     void teacherCannotAccessUnitNotTaught() throws Exception {
+        // TEACHER (id 9999) teaches no unit, so every request on unit 1 is refused by @PreAuthorize
         mockMvc.perform(get("/api/units/1/group-configuration").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/units/1/group-configuration/preference-count").with(as(TEACHER)))
+                .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/units/1/groups").with(as(TEACHER))).andExpect(status().isForbidden());
         mockMvc.perform(post("/api/units/1/groups").with(as(TEACHER))).andExpect(status().isForbidden());
+        // Deleting is now allowed to teachers (issue #104), but only in the units they teach
+        mockMvc.perform(delete("/api/units/1/group-configuration").with(as(TEACHER))).andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/units/1/groups").with(as(TEACHER))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("O docente da UC passa a verificação ao eliminar a configuração e os grupos e ao contar as preferências")
+    void unitTeacherCanDeleteConfigurationAndGroups() throws Exception {
+        // A new empty unit taught by this teacher, so the DELETEs never remove data of other tests
+        CurricularUnit unit = unitRepository.save(new CurricularUnit(null, "DEL104", "Eliminação pelo docente"));
+        Teacher teacher = new Teacher(null, "Docente Elimina", "docente.elimina104@studymatch.pt");
+        teacher.getCurricularUnits().add(unit);
+        teacher = teacherRepository.save(teacher);
+        AuthResult unitTeacher = new AuthResult(UserRole.TEACHER, teacher.getIdTeacher(), "Docente Elimina", teacher.getEmailTeacher());
+        String base = "/api/units/" + unit.getIdUnit();
+
+        // The unit has no configuration and no groups, so the service answers 404: what matters here is that
+        // the teacher of the unit passes the security checks (neither 401 nor 403)
+        for (var request : List.of(delete(base + "/group-configuration"), delete(base + "/groups"),
+                get(base + "/group-configuration/preference-count"))) {
+            mockMvc.perform(request.with(as(unitTeacher)))
+                    .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+        }
+    }
+
+    @Test
+    @DisplayName("Um estudante recebe 403 ao contar as preferências da configuração")
+    void studentCannotCountPreferences() throws Exception {
+        // Students never manage the configuration: refused by the SecurityConfig rule
+        mockMvc.perform(get("/api/units/1/group-configuration/preference-count").with(as(STUDENT)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
