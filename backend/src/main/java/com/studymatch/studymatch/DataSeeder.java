@@ -1,7 +1,10 @@
 package com.studymatch.studymatch;
 
+import com.studymatch.studymatch.model.AssignmentStatus;
 import com.studymatch.studymatch.model.Course;
 import com.studymatch.studymatch.model.CurricularUnit;
+import com.studymatch.studymatch.model.Group;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.model.Student;
@@ -10,12 +13,15 @@ import com.studymatch.studymatch.model.Teacher;
 import com.studymatch.studymatch.model.UnitEnrollment;
 import com.studymatch.studymatch.repository.CourseRepository;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
+import com.studymatch.studymatch.repository.GroupRepository;
 import com.studymatch.studymatch.repository.RolePreferenceRepository;
 import com.studymatch.studymatch.repository.StudentCurricularUnitRepository;
 import com.studymatch.studymatch.repository.StudentRepository;
 import com.studymatch.studymatch.repository.TeacherRepository;
 import com.studymatch.studymatch.repository.UnitEnrollmentRepository;
+import com.studymatch.studymatch.service.AcademicYears;
 import com.studymatch.studymatch.service.GradeAverageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,7 +46,9 @@ import java.util.Set;
 
 /**
  * Fills an empty development database with test data: two courses, their curricular units, teachers,
- * 34 students with grades, a group configuration (quiz) for each unit and the students' role preferences.
+ * 34 students with grades, a group assignment "Projeto 1" for each unit in the current academic year, with its
+ * group configuration and the students' role preferences, and an archived assignment of ES in the previous academic
+ * year with its groups already formed (issue #115).
  *
  * The bean only exists with the Spring profile {@code dev}, so it never runs in the tests or in production.
  * Everything goes in one transaction, and only if the first seeded student is not there yet, so restarting
@@ -74,6 +82,12 @@ public class DataSeeder implements ApplicationRunner {
     /** The role most ES students put first, far more than the groups have room for. */
     static final String CONTESTED_ROLE = "Líder";
     static final String SEED_PASSWORD = "Passwordteste123";
+    /** Name of the assignment every unit gets in the current academic year. */
+    static final String ASSIGNMENT_NAME = "Projeto 1";
+    /** Unit with an archived assignment in the previous academic year. */
+    static final String ARCHIVED_UNIT = "ES";
+    /** How many students of {@link #ARCHIVED_UNIT} were in the archived assignment's groups. */
+    static final int ARCHIVED_STUDENTS = 16;
 
     /** A curricular unit and its group configuration: how big each group is and the role of each member. */
     private record UnitSeed(String code, String name, int ects, int groupSize, List<String> roles) {}
@@ -115,8 +129,10 @@ public class DataSeeder implements ApplicationRunner {
     private final StudentRepository studentRepository;
     private final StudentCurricularUnitRepository studentUnitRepository;
     private final UnitEnrollmentRepository unitEnrollmentRepository;
+    private final GroupAssignmentRepository groupAssignmentRepository;
     private final GroupConfigurationRepository groupConfigurationRepository;
     private final RolePreferenceRepository rolePreferenceRepository;
+    private final GroupRepository groupRepository;
     private final TransactionTemplate transactionTemplate;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -129,8 +145,10 @@ public class DataSeeder implements ApplicationRunner {
                       StudentRepository studentRepository,
                       StudentCurricularUnitRepository studentUnitRepository,
                       UnitEnrollmentRepository unitEnrollmentRepository,
+                      GroupAssignmentRepository groupAssignmentRepository,
                       GroupConfigurationRepository groupConfigurationRepository,
                       RolePreferenceRepository rolePreferenceRepository,
+                      GroupRepository groupRepository,
                       PlatformTransactionManager transactionManager) {
         this.courseRepository = courseRepository;
         this.curricularUnitRepository = curricularUnitRepository;
@@ -138,8 +156,10 @@ public class DataSeeder implements ApplicationRunner {
         this.studentRepository = studentRepository;
         this.studentUnitRepository = studentUnitRepository;
         this.unitEnrollmentRepository = unitEnrollmentRepository;
+        this.groupAssignmentRepository = groupAssignmentRepository;
         this.groupConfigurationRepository = groupConfigurationRepository;
         this.rolePreferenceRepository = rolePreferenceRepository;
+        this.groupRepository = groupRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -184,7 +204,7 @@ public class DataSeeder implements ApplicationRunner {
         Map<String, CurricularUnit> units = saveUnits();
         Map<String, Course> courses = saveCourses(units);
         String passwordHash = passwordEncoder.encode(SEED_PASSWORD);
-        saveTeachers(units, passwordHash);
+        Map<String, Teacher> teacherOfUnit = saveTeachers(units, passwordHash);
         Map<String, List<Integer>> studentsByUnit = new LinkedHashMap<>();
         UNITS.forEach(unit -> studentsByUnit.put(unit.code(), new ArrayList<>()));
         Random random = new Random(56); // fixed seed, so every run gives the same grades
@@ -192,10 +212,40 @@ public class DataSeeder implements ApplicationRunner {
             saveStudent(index, courses, units, studentsByUnit, random, passwordHash);
         }
 
+        String academicYear = AcademicYears.current();
         for (UnitSeed unitSeed : UNITS) {
+            GroupAssignment assignment = groupAssignmentRepository.save(new GroupAssignment(
+                    units.get(unitSeed.code()), academicYear, ASSIGNMENT_NAME, teacherOfUnit.get(unitSeed.code())));
             GroupConfiguration configuration = groupConfigurationRepository.save(new GroupConfiguration(
-                    units.get(unitSeed.code()), unitSeed.groupSize(), unitSeed.roles()));
+                    assignment, unitSeed.groupSize(), unitSeed.roles()));
             savePreferences(unitSeed, configuration, studentsByUnit.get(unitSeed.code()));
+        }
+        saveArchivedAssignment(units.get(ARCHIVED_UNIT), teacherOfUnit.get(ARCHIVED_UNIT),
+                studentsByUnit.get(ARCHIVED_UNIT));
+    }
+
+    /**
+     * The previous academic year of {@link #ARCHIVED_UNIT}: the first {@link #ARCHIVED_STUDENTS} students of the
+     * unit were enrolled then too, and the assignment "Projeto 1" of that year is archived with its groups formed
+     * (each member with the role of their place in the group).
+     */
+    private void saveArchivedAssignment(CurricularUnit unit, Teacher teacher, List<Integer> studentIndexes) {
+        UnitSeed unitSeed = UNITS.stream().filter(seed -> seed.code().equals(unit.getCodeUnit())).findFirst().orElseThrow();
+        String previousYear = AcademicYears.previous(AcademicYears.current());
+        GroupAssignment assignment = new GroupAssignment(unit, previousYear, ASSIGNMENT_NAME, teacher);
+        assignment.setStatus(AssignmentStatus.ARCHIVED);
+        groupAssignmentRepository.save(assignment);
+        groupConfigurationRepository.save(new GroupConfiguration(assignment, unitSeed.groupSize(), unitSeed.roles()));
+
+        List<Integer> students = studentIndexes.subList(0, ARCHIVED_STUDENTS);
+        for (int start = 0; start < students.size(); start += unitSeed.groupSize()) {
+            Group group = new Group(assignment, start / unitSeed.groupSize() + 1, null);
+            for (int position = 0; position < unitSeed.groupSize(); position++) {
+                String number = studentNumber(students.get(start + position));
+                unitEnrollmentRepository.save(new UnitEnrollment(unit, number, previousYear));
+                group.addMember(number, null, unitSeed.roles().get(position), null);
+            }
+            groupRepository.save(group);
         }
     }
 
@@ -219,13 +269,20 @@ public class DataSeeder implements ApplicationRunner {
         return courses;
     }
 
-     private void saveTeachers(Map<String, CurricularUnit> units, String passwordHash) {
+    /**
+     * Saves the teachers with their units and returns, for each unit, the first teacher who teaches it (the one
+     * who creates its assignments).
+     */
+    private Map<String, Teacher> saveTeachers(Map<String, CurricularUnit> units, String passwordHash) {
+        Map<String, Teacher> teacherOfUnit = new LinkedHashMap<>();
         for (TeacherSeed seed : TEACHERS) {
             Teacher teacher = new Teacher(null, seed.name(), seed.email());
             teacher.setPasswordTeacher(passwordHash);
             seed.unitCodes().forEach(code -> teacher.getCurricularUnits().add(units.get(code)));
             teacherRepository.save(teacher);
+            seed.unitCodes().forEach(code -> teacherOfUnit.putIfAbsent(code, teacher));
         }
+        return teacherOfUnit;
     }
 
     /**
@@ -249,7 +306,7 @@ public class DataSeeder implements ApplicationRunner {
             StudentCurricularUnit enrollment = new StudentCurricularUnit(student, units.get(code));
             enrollment.setCuGrade(gradeOf(index, position, random));
             enrollments.add(studentUnitRepository.save(enrollment));
-            unitEnrollmentRepository.save(new UnitEnrollment(units.get(code), number));
+            unitEnrollmentRepository.save(new UnitEnrollment(units.get(code), number, AcademicYears.current()));
             studentsByUnit.get(code).add(index);
         }
         student.setGradeAverage(GradeAverageService.weightedAverage(enrollments));

@@ -1,5 +1,7 @@
 package com.studymatch.studymatch.service;
 
+import com.studymatch.studymatch.model.AssignmentStatus;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.GroupConfiguration;
 import com.studymatch.studymatch.model.RolePreference;
 import com.studymatch.studymatch.repository.RolePreferenceRepository;
@@ -13,42 +15,50 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Role preferences of the students for a group assignment (issue #115): each student ranks the roles of the
+ * assignment's configuration. Only students of the unit in the assignment's academic year can answer, and only
+ * while the assignment is open (not after the groups are formed, nor once it is archived).
+ */
 @Service
 public class RolePreferenceService {
 
     private final RolePreferenceRepository rolePreferenceRepository;
     private final GroupConfigurationService groupConfigurationService;
     private final EnrollmentService enrollmentService;
+    private final GroupAssignmentService assignmentService;
 
     /**
-     * Receives the repository of preferences and the services used to find the group configuration
-     * and to check that the student belongs to the unit.
+     * Receives the repository of preferences and the services used to find the assignment and its group
+     * configuration and to check that the student belongs to the unit.
      */
     public RolePreferenceService(RolePreferenceRepository rolePreferenceRepository,
                                  GroupConfigurationService groupConfigurationService,
-                                 EnrollmentService enrollmentService) {
+                                 EnrollmentService enrollmentService,
+                                 GroupAssignmentService assignmentService) {
         this.rolePreferenceRepository = rolePreferenceRepository;
         this.groupConfigurationService = groupConfigurationService;
         this.enrollmentService = enrollmentService;
+        this.assignmentService = assignmentService;
     }
 
     /**
-     * Returns the roles a student can rank in the assignment of a unit: each role of the
-     * configuration once, in the order the teacher wrote them.
+     * Returns the roles a student can rank in an assignment: each role of the configuration once, in the order
+     * the teacher wrote them.
      */
     @Transactional(readOnly = true)
-    public List<String> getAvailableRoles(Long idUnit) {
-        return availableRoles(rolesConfiguration(idUnit));
+    public List<String> getAvailableRoles(Long idAssignment) {
+        return availableRoles(rolesConfiguration(idAssignment));
     }
 
     /**
-     * Returns the preference a student already submitted for the unit, 404 if there is none,
-     * or 403 if the student does not belong to the unit.
+     * Returns the preference a student already submitted for the assignment, 404 if there is none,
+     * or 403 if the student does not belong to the unit in the assignment's year.
      */
     @Transactional(readOnly = true)
-    public RolePreference getPreference(Long idUnit, String studentNumber) {
-        checkEnrolled(idUnit, studentNumber);
-        GroupConfiguration configuration = rolesConfiguration(idUnit);
+    public RolePreference getPreference(Long idAssignment, String studentNumber) {
+        checkEnrolled(assignmentService.findAssignment(idAssignment), studentNumber);
+        GroupConfiguration configuration = rolesConfiguration(idAssignment);
         return rolePreferenceRepository
                 .findByGroupConfigurationIdConfigurationAndStudentNumber(configuration.getIdConfiguration(), studentNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -57,12 +67,20 @@ public class RolePreferenceService {
 
     /**
      * Saves the ranking of a student, creating it the first time and replacing it afterwards.
-     * Every available role must appear exactly once, and only students of the unit can answer.
+     * Every available role must appear exactly once, and only students of the unit can answer. Refused with 409
+     * once the groups are formed or the assignment is archived: the preferences would no longer count.
      */
     @Transactional
-    public SubmitResult submitPreference(Long idUnit, String studentNumber, List<String> rankedRoles) {
-        checkEnrolled(idUnit, studentNumber);
-        GroupConfiguration configuration = rolesConfiguration(idUnit);
+    public SubmitResult submitPreference(Long idAssignment, String studentNumber, List<String> rankedRoles) {
+        GroupAssignment assignment = assignmentService.findAssignment(idAssignment);
+        checkEnrolled(assignment, studentNumber);
+        GroupConfiguration configuration = rolesConfiguration(idAssignment);
+        assignmentService.findEditable(idAssignment);
+        if (assignment.getStatus() == AssignmentStatus.GROUPS_FORMED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Os grupos do trabalho \"" + assignment.getName() + "\" já foram formados: "
+                            + "as preferências já não podem ser alteradas");
+        }
         validateRanking(availableRoles(configuration), rankedRoles);
 
         return rolePreferenceRepository
@@ -82,14 +100,14 @@ public class RolePreferenceService {
     public record SubmitResult(RolePreference preference, boolean created) {}
 
     /**
-     * The group configuration of the unit (404 if it has none), refused with 409 in cold start mode:
+     * The group configuration of the assignment (404 if it has none), refused with 409 in cold start mode:
      * there the groups are formed from the initial quiz, so there are no roles to rank.
      */
-    private GroupConfiguration rolesConfiguration(Long idUnit) {
-        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idUnit);
+    private GroupConfiguration rolesConfiguration(Long idAssignment) {
+        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idAssignment);
         if (configuration.isColdStart()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Os grupos desta UC são formados a partir do quiz inicial: não há roles para ordenar");
+                    "Os grupos deste trabalho são formados a partir do quiz inicial: não há roles para ordenar");
         }
         return configuration;
     }
@@ -99,11 +117,13 @@ public class RolePreferenceService {
     }
 
     /**
-     * Refuses an invalid student number (400) or a student that is not associated with the unit (403).
+     * Refuses an invalid student number (400) or a student that is not associated with the unit of the
+     * assignment in its academic year (403).
      */
-    private void checkEnrolled(Long idUnit, String studentNumber) {
+    private void checkEnrolled(GroupAssignment assignment, String studentNumber) {
         StudentNumbers.validate(studentNumber);
-        if (!enrollmentService.isEnrolled(idUnit, studentNumber)) {
+        if (!enrollmentService.isEnrolled(assignment.getCurricularUnit().getIdUnit(), studentNumber,
+                assignment.getAcademicYear())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "O aluno " + studentNumber + " não está associado a esta UC");
         }

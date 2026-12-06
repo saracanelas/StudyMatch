@@ -26,7 +26,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * Connects the database to {@link ColdStartAlgorithm}: loads the students of a unit and the profiles
+ * Connects the database to {@link ColdStartAlgorithm}: loads the students of a group assignment (the students of
+ * its unit in its academic year, issue #115) and the profiles
  * of their quiz, runs the algorithm and turns the result into the response of the endpoint.
  * Nothing is saved: the groups are calculated on every request and only change when the students or
  * their quiz answers change. {@link GroupService} saves them.
@@ -53,22 +54,25 @@ public class ColdStartDistributionService {
     }
 
     /**
-     * Forms the groups of a unit in cold start mode with the current data.
+     * Forms the groups of an assignment in cold start mode with the current data. The quiz profile belongs to the
+     * student, not to the assignment, so every assignment uses the profile the student already has.
      *
-     * @param idUnit the id of the curricular unit
+     * @param idAssignment the id of the group assignment
      * @return the groups and the students who did not answer the quiz
-     * @throws ResponseStatusException 404 if the unit or its group configuration does not exist,
+     * @throws ResponseStatusException 404 if the assignment or its group configuration does not exist,
      *                                 409 if the configuration uses roles, 400 if the unit has no students
      */
     @Transactional(readOnly = true)
-    public ColdStartDistributionResponse getDistribution(Long idUnit) {
-        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idUnit);
+    public ColdStartDistributionResponse getDistribution(Long idAssignment) {
+        GroupConfiguration configuration = groupConfigurationService.getConfiguration(idAssignment);
         String code = configuration.getCurricularUnit().getCodeUnit();
         if (!configuration.isColdStart()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "A UC " + code + " forma os grupos por roles, não em modo cold start");
+                    "O trabalho \"" + configuration.getAssignment().getName()
+                            + "\" forma os grupos por roles, não em modo cold start");
         }
-        List<String> studentNumbers = enrollmentService.getStudents(idUnit);
+        List<String> studentNumbers = enrollmentService.getStudents(configuration.getIdUnit(),
+                configuration.getAssignment().getAcademicYear());
         if (studentNumbers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A UC " + code + " não tem alunos associados para distribuir");
@@ -91,7 +95,7 @@ public class ColdStartDistributionService {
                 .mapToObj(i -> toGroup(i + 1, formed.get(i), students))
                 .toList();
         List<String> withoutQuiz = studentNumbers.stream().filter(number -> !profiles.containsKey(number)).toList();
-        return new ColdStartDistributionResponse(idUnit, studentNumbers.size(), configuration.getNumberOfStudents(),
+        return new ColdStartDistributionResponse(idAssignment, studentNumbers.size(), configuration.getNumberOfStudents(),
                 groups.size(), withoutQuiz, groups);
     }
 

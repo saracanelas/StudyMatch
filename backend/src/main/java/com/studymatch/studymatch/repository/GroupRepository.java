@@ -8,12 +8,17 @@ import java.util.List;
 public interface GroupRepository extends JpaRepository<Group, Long> {
 
     /**
-     * Returns the saved groups of a curricular unit, group 1 first.
+     * Returns the saved groups of an assignment, group 1 first.
      */
-    List<Group> findByCurricularUnitIdUnitOrderByGroupNumber(Long idUnit);
+    List<Group> findByAssignmentIdAssignmentOrderByGroupNumber(Long idAssignment);
 
     /**
-     * Returns true if the groups of the unit were already saved.
+     * Returns true if the groups of the assignment were already saved.
      */
-    boolean existsByCurricularUnitIdUnit(Long idUnit);
+    boolean existsByAssignmentIdAssignment(Long idAssignment);
+
+    /**
+     * Returns how many groups were saved for the assignment.
+     */
+    long countByAssignmentIdAssignment(Long idAssignment);
 }

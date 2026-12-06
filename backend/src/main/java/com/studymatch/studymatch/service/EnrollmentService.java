@@ -1,10 +1,11 @@
 package com.studymatch.studymatch.service;
 
-import com.studymatch.studymatch.dto.CurricularUnitResponse;
+import com.studymatch.studymatch.model.AssignmentStatus;
 import com.studymatch.studymatch.model.CurricularUnit;
-import com.studymatch.studymatch.model.GroupFormationMode;
+import com.studymatch.studymatch.model.GroupAssignment;
 import com.studymatch.studymatch.model.UnitEnrollment;
 import com.studymatch.studymatch.repository.CurricularUnitRepository;
+import com.studymatch.studymatch.repository.GroupAssignmentRepository;
 import com.studymatch.studymatch.repository.GroupConfigurationRepository;
 import com.studymatch.studymatch.repository.StudentGroupRepository;
 import com.studymatch.studymatch.repository.UnitEnrollmentRepository;
@@ -13,18 +14,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Associates students (by number, for now) with curricular units.
+ * Associates students (by number, for now) with curricular units, in an academic year (issue #115).
+ * The administrator always works in the current academic year; the groups of an assignment use the students of
+ * the assignment's year.
  */
 @Service
 public class EnrollmentService {
 
     private final UnitEnrollmentRepository enrollmentRepository;
     private final CurricularUnitRepository curricularUnitRepository;
+    private final GroupAssignmentRepository assignmentRepository;
     private final GroupConfigurationRepository groupConfigurationRepository;
     private final StudentGroupRepository studentGroupRepository;
     private final NotificationService notificationService;
@@ -34,64 +37,78 @@ public class EnrollmentService {
      */
     public EnrollmentService(UnitEnrollmentRepository enrollmentRepository,
                              CurricularUnitRepository curricularUnitRepository,
+                             GroupAssignmentRepository assignmentRepository,
                              GroupConfigurationRepository groupConfigurationRepository,
                              StudentGroupRepository studentGroupRepository,
                              NotificationService notificationService) {
         this.enrollmentRepository = enrollmentRepository;
         this.curricularUnitRepository = curricularUnitRepository;
+        this.assignmentRepository = assignmentRepository;
         this.groupConfigurationRepository = groupConfigurationRepository;
         this.studentGroupRepository = studentGroupRepository;
         this.notificationService = notificationService;
     }
 
     /**
-     * Returns the student numbers of a curricular unit (active only), or 404 if the unit does not exist.
+     * Returns the student numbers of a curricular unit in the current academic year (active only), or 404 if the
+     * unit does not exist.
      */
     @Transactional(readOnly = true)
     public List<String> getStudents(Long idUnit) {
-        return studentNumbers(idUnit, true);
+        return getStudents(idUnit, AcademicYears.current());
     }
 
     /**
-     * Administrator: returns the student numbers removed from a curricular unit, or 404 if the unit does not exist.
+     * Returns the student numbers of a curricular unit in the given academic year (active only), or 404 if the unit
+     * does not exist. Used to form the groups of an assignment with the students of its year.
+     */
+    @Transactional(readOnly = true)
+    public List<String> getStudents(Long idUnit, String academicYear) {
+        return studentNumbers(idUnit, academicYear, true);
+    }
+
+    /**
+     * Administrator: returns the student numbers removed from a curricular unit in the current academic year, or
+     * 404 if the unit does not exist.
      */
     @Transactional(readOnly = true)
     public List<String> getInactiveStudents(Long idUnit) {
-        return studentNumbers(idUnit, false);
+        return studentNumbers(idUnit, AcademicYears.current(), false);
     }
 
     /**
-     * Associates a student with a unit. If the unit already has an open group configuration,
-     * the student is notified straight away. A student removed from the unit is not associated again
-     * (409): the administrator reactivates them, so they get back their preference and group.
+     * Associates a student with a unit in the current academic year. For each open assignment of the unit that is
+     * already configured, the student is notified straight away. A student removed from the unit this year is not
+     * associated again (409): the administrator reactivates them, so they get back their preferences and groups.
      */
     @Transactional
     public String enrollStudent(Long idUnit, String studentNumber) {
         String number = StudentNumbers.validate(studentNumber);
         CurricularUnit unit = findUnit(idUnit);
-        Optional<UnitEnrollment> existing = enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(idUnit, number);
+        String academicYear = AcademicYears.current();
+        Optional<UnitEnrollment> existing = enrollmentRepository
+                .findByCurricularUnitIdUnitAndStudentNumberAndAcademicYear(idUnit, number, academicYear);
         if (existing.isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, existing.get().isActive()
                     ? "O aluno " + number + " já está associado à UC " + unit.getCodeUnit()
                     : "O aluno " + number + " foi removido da UC " + unit.getCodeUnit() + ". Para o voltar a associar, reative-o");
         }
-        enrollmentRepository.save(new UnitEnrollment(unit, number));
-        if (groupConfigurationRepository.existsByCurricularUnitIdUnit(idUnit)) {
-            notificationService.notifyConfigurationOpened(unit, List.of(number));
-        }
+        enrollmentRepository.save(new UnitEnrollment(unit, number, academicYear));
+        notifyOfOpenAssignments(idUnit, academicYear, number);
         return number;
     }
 
     /**
-     * Removes a student from a unit: the enrollment and their place in the saved groups (if any) become
-     * inactive. The role preference is kept, but it is ignored while the enrollment is inactive.
-     * 404 if the student is not (or no longer) associated with the unit.
+     * Removes a student from a unit in the current academic year: the enrollment and their places in the saved
+     * groups of that year's assignments (if any) become inactive. The role preferences are kept, but they are
+     * ignored while the enrollment is inactive. 404 if the student is not (or no longer) associated with the unit.
      */
     @Transactional
     public void removeStudent(Long idUnit, String studentNumber) {
         String number = StudentNumbers.validate(studentNumber);
         CurricularUnit unit = findUnit(idUnit);
-        UnitEnrollment enrollment = enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(idUnit, number)
+        UnitEnrollment enrollment = enrollmentRepository
+                .findByCurricularUnitIdUnitAndStudentNumberAndAcademicYear(idUnit, number, AcademicYears.current())
                 .filter(UnitEnrollment::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "O aluno " + number + " não está associado à UC " + unit.getCodeUnit()));
@@ -99,16 +116,17 @@ public class EnrollmentService {
     }
 
     /**
-     * Administrator can reactivate a student removed from a unit. They get back their role preference and, if the
-     * groups saved then still exist, the same place in the same group. If the groups were deleted and formed
-     * again meanwhile, the student is in no group, like a student enrolled after the groups were saved.
-     * 404 if the student was never associated with the unit, 409 if they are already active.
+     * Administrator can reactivate a student removed from a unit in the current academic year. They get back their
+     * role preferences and, if the groups saved then still exist, the same places in the same groups. If the groups
+     * were deleted and formed again meanwhile, the student is in no group, like a student enrolled after the groups
+     * were saved. 404 if the student was never associated with the unit this year, 409 if they are already active.
      */
     @Transactional
     public String reactivateStudent(Long idUnit, String studentNumber) {
         String number = StudentNumbers.validate(studentNumber);
         CurricularUnit unit = findUnit(idUnit);
-        UnitEnrollment enrollment = enrollmentRepository.findByCurricularUnitIdUnitAndStudentNumber(idUnit, number)
+        UnitEnrollment enrollment = enrollmentRepository
+                .findByCurricularUnitIdUnitAndStudentNumberAndAcademicYear(idUnit, number, AcademicYears.current())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "O aluno " + number + " nunca foi associado à UC " + unit.getCodeUnit()));
         if (enrollment.isActive()) {
@@ -120,66 +138,84 @@ public class EnrollmentService {
     }
 
     /**
-     * Returns true if the student is actively associated with the unit.
+     * Returns true if the student is actively associated with the unit in the current academic year.
      */
     @Transactional(readOnly = true)
     public boolean isEnrolled(Long idUnit, String studentNumber) {
-        return enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndActiveTrue(idUnit, studentNumber);
+        return isEnrolled(idUnit, studentNumber, AcademicYears.current());
     }
 
     /**
-     * Returns how many active students the unit has.
+     * Returns true if the student is actively associated with the unit in the given academic year.
      */
     @Transactional(readOnly = true)
-    public long countStudents(Long idUnit) {
-        return enrollmentRepository.countByCurricularUnitIdUnitAndActiveTrue(idUnit);
+    public boolean isEnrolled(Long idUnit, String studentNumber, String academicYear) {
+        return enrollmentRepository.existsByCurricularUnitIdUnitAndStudentNumberAndAcademicYearAndActiveTrue(
+                idUnit, studentNumber, academicYear);
     }
 
     /**
-     * Returns only the units of the student whose group configuration is open, in any mode
-     * (used to see the student's group).
+     * Returns how many active students the unit has in the given academic year.
      */
     @Transactional(readOnly = true)
-    public List<CurricularUnitResponse> getOpenUnits(String studentNumber) {
-        return getOpenUnits(studentNumber, null);
+    public long countStudents(Long idUnit, String academicYear) {
+        return enrollmentRepository.countByCurricularUnitIdUnitAndAcademicYearAndActiveTrue(idUnit, academicYear);
     }
 
     /**
-     * Returns only the units of the student whose group configuration is open and, if {@code mode} is given, uses
-     * that mode. With ROLES these are the units where the student can rank roles: cold start units have no roles.
+     * The units the student is actively associated with in the given academic year.
      */
     @Transactional(readOnly = true)
-    public List<CurricularUnitResponse> getOpenUnits(String studentNumber, GroupFormationMode mode) {
-        String number = StudentNumbers.validate(studentNumber);
-        return enrollmentRepository.findByStudentNumberAndActiveTrue(number).stream()
+    public List<CurricularUnit> getUnitsOf(String studentNumber, String academicYear) {
+        return enrollmentRepository.findByStudentNumberAndAcademicYearAndActiveTrue(
+                        StudentNumbers.validate(studentNumber), academicYear).stream()
                 .map(UnitEnrollment::getCurricularUnit)
-                .filter(unit -> mode == null
-                        ? groupConfigurationRepository.existsByCurricularUnitIdUnit(unit.getIdUnit())
-                        : groupConfigurationRepository.existsByCurricularUnitIdUnitAndMode(unit.getIdUnit(), mode))
-                .sorted(Comparator.comparing(CurricularUnit::getCodeUnit))
-                .map(CurricularUnitResponse::from)
                 .toList();
     }
 
     /**
-     * The active or inactive student numbers of a unit, or 404 if the unit does not exist.
+     * Tells a newly enrolled student about each open assignment of the unit in that year that is already
+     * configured, in the same words as the students who were there when it was configured.
      */
-    private List<String> studentNumbers(Long idUnit, boolean active) {
+    private void notifyOfOpenAssignments(Long idUnit, String academicYear, String number) {
+        for (GroupAssignment assignment : assignmentRepository
+                .findByCurricularUnitIdUnitAndAcademicYearOrderByCreatedAtAscIdAssignmentAsc(idUnit, academicYear)) {
+            if (assignment.getStatus() != AssignmentStatus.OPEN) {
+                continue;
+            }
+            groupConfigurationRepository.findByAssignmentIdAssignment(assignment.getIdAssignment())
+                    .ifPresent(configuration -> {
+                        if (configuration.isColdStart()) {
+                            notificationService.notifyColdStartOpened(assignment, List.of(number));
+                        } else {
+                            notificationService.notifyConfigurationOpened(assignment, List.of(number));
+                        }
+                    });
+        }
+    }
+
+    /**
+     * The active or inactive student numbers of a unit in an academic year, or 404 if the unit does not exist.
+     */
+    private List<String> studentNumbers(Long idUnit, String academicYear, boolean active) {
         findUnit(idUnit);
-        return enrollmentRepository.findByCurricularUnitIdUnitAndActiveOrderByStudentNumber(idUnit, active).stream()
+        return enrollmentRepository
+                .findByCurricularUnitIdUnitAndAcademicYearAndActiveOrderByStudentNumber(idUnit, academicYear, active)
+                .stream()
                 .map(UnitEnrollment::getStudentNumber)
                 .toList();
     }
 
     /**
-     * Activates or deactivates an enrollment together with the student's place in the saved groups of the unit,
-     * if they have one (saved automatically when the transaction ends).
+     * Activates or deactivates an enrollment together with the student's places in the saved groups of the
+     * assignments of that unit and year, if they have any (saved automatically when the transaction ends).
      */
     private void setActive(UnitEnrollment enrollment, boolean active) {
         enrollment.setActive(active);
-        studentGroupRepository.findByGroupCurricularUnitIdUnitAndStudentNumber(
-                        enrollment.getCurricularUnit().getIdUnit(), enrollment.getStudentNumber())
-                .ifPresent(place -> place.setActive(active));
+        studentGroupRepository.findByGroupAssignmentCurricularUnitIdUnitAndGroupAssignmentAcademicYearAndStudentNumber(
+                        enrollment.getCurricularUnit().getIdUnit(), enrollment.getAcademicYear(),
+                        enrollment.getStudentNumber())
+                .forEach(place -> place.setActive(active));
     }
 
     private CurricularUnit findUnit(Long idUnit) {

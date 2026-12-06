@@ -6,14 +6,14 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Response of GET/POST /api/units/{idUnit}/groups: the groups saved for a curricular unit.
+ * Response of GET/POST /api/assignments/{idAssignment}/groups: the groups saved for a group assignment.
  * For the teacher and the administrator only, because it shows the roles.
  *
- * @param idUnit  the id of the curricular unit
+ * @param idAssignment the id of the group assignment
  * @param savedAt when the groups were saved; null if they were not saved yet
  * @param groups  the saved groups, group 1 first; empty if they were not saved yet
  */
-public record SavedGroupsResponse(Long idUnit, LocalDateTime savedAt, List<SavedGroup> groups) {
+public record SavedGroupsResponse(Long idAssignment, LocalDateTime savedAt, List<SavedGroup> groups) {
 
     /**
      * One saved group.
