@@ -16,10 +16,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 import static org.mockito.ArgumentMatchers.anyList;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -427,5 +430,87 @@ class StudentServiceTest {
         assertEquals(1, ex.getErrors().size());
         // In none of the cases is anything saved
         verify(studentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("importStudents refuses the same e-mail twice in the file, even with different capitals")
+    void importRepeatedEmailInFile() {
+        // Lines 2 and 3 have different numbers but the same e-mail: line 3 writes it in capitals,
+        // and e-mails are stored in lowercase, so both are the same account
+        StudentImportRequest request = new StudentImportRequest(PASSWORD, List.of(
+                importRow(2, "A1", "ana@x.pt", 1L),
+                importRow(3, "A2", "ANA@x.pt", 1L)));
+
+        InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
+                () -> service.importStudents(request));
+
+        // Only line 3 is wrong (line 2 was the first to use the e-mail), and the message names the e-mail
+        assertEquals(1, ex.getErrors().size());
+        assertEquals(3, ex.getErrors().get(0).line());
+        assertEquals("O email ana@x.pt está repetido no ficheiro", ex.getErrors().get(0).message());
+        // All or nothing: the valid line 2 is not created either
+        verify(studentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("importStudents refuses a file with more students than the maximum, before checking any row")
+    void importTooManyRows() {
+        // MAX_IMPORT_SIZE + 1 rows (501); the rows are valid, so the only problem is the size
+        StudentImportRequest.Row row = importRow(2, "A1", "a1@x.pt", 1L);
+        List<StudentImportRequest.Row> rows = Collections.nCopies(StudentService.MAX_IMPORT_SIZE + 1, row);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD, rows)));
+
+        // 400 with the limit in the message, and nothing is saved
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
+        assertEquals("Cada importação aceita no máximo 500 estudantes", e.getReason());
+        verify(studentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("importStudents treats a missing body or missing rows as errors instead of crashing")
+    void importMissingData() {
+        // No body at all, and a body without the list of students: both mean an empty file (400)
+        assertEquals("O ficheiro não tem estudantes", assertThrows(ResponseStatusException.class,
+                () -> service.importStudents(null)).getReason());
+        assertEquals("O ficheiro não tem estudantes", assertThrows(ResponseStatusException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD, null))).getReason());
+
+        // Row 1 is missing completely; row 2 has neither its line number nor the student's data
+        List<StudentImportRequest.Row> rows = new ArrayList<>();
+        rows.add(null);
+        rows.add(new StudentImportRequest.Row(null, null));
+        InvalidStudentImportException ex = assertThrows(InvalidStudentImportException.class,
+                () -> service.importStudents(new StudentImportRequest(PASSWORD, rows)));
+
+        // Without a line number, each error uses the line of the file the row would be on
+        // (position + 2, because line 1 is the header): lines 2 and 3, both "Dados em falta"
+        assertEquals(List.of(2, 3), ex.getErrors().stream().map(error -> error.line()).toList());
+        assertTrue(ex.getErrors().stream().allMatch(error -> error.message().equals("Dados em falta")));
+        verify(studentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("updateStudent with a new password stores it encrypted; without one, keeps the old password")
+    void updateStudentPassword() {
+        // Ana exists with an old (already encrypted) password
+        Student ana = student(1L, "1", "a@x.pt");
+        ana.setPasswordStudent("old-hash");
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(ana));
+        when(studentRepository.findByNumberStudent("1")).thenReturn(ana);
+        when(studentRepository.findByEmailStudent("a@x.pt")).thenReturn(ana);
+
+        // Edit with a new valid password: it is stored encrypted (BCrypt), never as typed
+        service.updateStudent(1L, request("1", "a@x.pt"));
+        assertNotEquals(PASSWORD, ana.getPasswordStudent());
+        assertTrue(new BCryptPasswordEncoder()
+                .matches(PASSWORD, ana.getPasswordStudent()));
+
+        // Edit without a password: the password stays the one set in the previous edit
+        String hashAfterFirstEdit = ana.getPasswordStudent();
+        service.updateStudent(1L, new StudentRequest("1", "Ana", "a@x.pt", null, 2024,
+                new StudentRequest.CourseReference(1L)));
+        assertEquals(hashAfterFirstEdit, ana.getPasswordStudent());
     }
 }
