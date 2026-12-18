@@ -2,7 +2,7 @@
  * Gera a coleção Postman da API do StudyMatch (StudyMatch.postman_collection.json).
  *
  * Para acrescentar ou alterar um endpoint, edite a lista FOLDERS abaixo e corra:
- *     node docs/testing/generate-collection.js
+ *     node docs/testing/postman/generate-collection.js
  * Depois volte a importar o ficheiro .json no Postman (substitui a coleção antiga).
  *
  * Os pedidos estão por ordem: correr a coleção inteira no Collection Runner cria os dados de teste de que os
