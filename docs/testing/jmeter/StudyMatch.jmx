@@ -7,7 +7,7 @@
     load:      -Jusers=50 -Jrampup=5  -Jloops=100
   Each virtual user logs in once as the administrator (own session cookie) and then repeats the
   five read-only requests "loops" times. Nothing is written to the database, so the test can be repeated.
-  See README.md in this folder.
+  See performance-tests-jmeter.md in this folder.
 -->
 <jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
   <hashTree>
