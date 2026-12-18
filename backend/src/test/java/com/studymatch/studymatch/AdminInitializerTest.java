@@ -14,6 +14,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.time.Duration;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -139,6 +141,32 @@ class AdminInitializerTest {
         // The message shows the e-mail given, and nothing is saved
         assertTrue(ex.getMessage().contains("o email \"admin\" não é válido"));
         verify(adminRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("The e-mail check accepts normal addresses and refuses malformed ones")
+    void emailFormat() {
+        // Valid: one @, and a domain with at least one dot (subdomains included)
+        assertTrue(AdminInitializer.isValidEmail("admin@studymatch.pt"));
+        assertTrue(AdminInitializer.isValidEmail("ana.silva+admin@alunos.studymatch.pt"));
+        // Invalid: no domain, no dot in the domain, two @, a space, and a domain that starts with a dot
+        assertFalse(AdminInitializer.isValidEmail("admin"));
+        assertFalse(AdminInitializer.isValidEmail("admin@localhost"));
+        assertFalse(AdminInitializer.isValidEmail("admin@@studymatch.pt"));
+        assertFalse(AdminInitializer.isValidEmail("ad min@studymatch.pt"));
+        assertFalse(AdminInitializer.isValidEmail("admin@.studymatch.pt"));
+    }
+
+    @Test
+    @DisplayName("The e-mail check answers quickly even for a long malformed text (no catastrophic backtracking)")
+    void emailCheckIsFastOnLongInput() {
+        // A domain made of many "a." parts that ends in a space, so it is invalid only at the very end.
+        // The previous regex tried every way of splitting the dots before failing: about 1.8 s for this text
+        String malformed = "admin@" + "a.".repeat(20_000) + " ";
+
+        // It must be refused, and in well under a second
+        assertTimeoutPreemptively(Duration.ofSeconds(1),
+                () -> assertFalse(AdminInitializer.isValidEmail(malformed)));
     }
 
     @Test
