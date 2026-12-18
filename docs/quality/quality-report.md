@@ -217,7 +217,7 @@ test suite was run again with `mvnw clean verify`: **724 tests, 0 failures**.
 | Line coverage (JaCoCo) | 98.5% (31 of 2 062 missed) | **98.7%** (26 of 2 077 missed) |
 | Branch coverage (JaCoCo) | 91.7% (56 of 677 missed) | **93.1%** (47 of 677 missed) |
 | Cognitive complexity of the most complex method | ~32 (`balanceGroups`) | **~10** |
-| SonarQube open issues | 1 | **0** (expected; see the note at the end) |
+| SonarQube issues on the changed code | 1 (`java:S8786`) | **0** (SonarQube analysis of pull request #129) |
 
 ### How the improvements were chosen
 
@@ -273,9 +273,11 @@ into a method with its own name and documentation.
 | `balanceGroups` | 11 → 7 | ~32 → ~10 |
 | `trySwapsBetween` (new) | – → 3 | – → 3 |
 | `trySwap` (new) | – → 3 | – → 2 |
-| Whole file `RoleDistributionAlgorithm` | 64 → ~69 | 78 → ~61 |
+| Whole file `RoleDistributionAlgorithm` | 64 → **69** | 78 → **61** |
 
-Values counted by hand with SonarQube's rules. The cyclomatic complexity of the file goes
+The values of the whole file come from SonarQube (analysis of `main` before, and of
+pull request #129 after). The values per method were counted by hand with SonarQube's
+rules, because SonarQube Cloud only shows values per file. The cyclomatic complexity of the file goes
 up a little because each new method (including the 3 small methods of `Totals`) starts at 1.
 What matters is that no method is hard to read any more. The highest cognitive complexity of a method drops from
 ~32 to ~10.
@@ -356,8 +358,11 @@ is now refused, which is correct.
   refused in less than 1 second.
 
   With the old regex this test **failed** (stopped after 1 second). With the new
-  one it passes. All 9 tests of the class pass, and the new SonarQube analysis is
-  expected to close `java:S8786` (open issues 1 → 0).
+  one it passes. All 9 tests of the class pass.
+- SonarQube analysis of pull request #129: **0 issues**, and the rewritten line is
+  no longer reported as `java:S8786`. `AdminInitializer` has 100% line and branch
+  coverage. On the project dashboard the issue is closed by the first analysis of
+  `main` after this pull request is merged.
 
 While doing this we noticed that the comment of `AdminInitializer` says the e-mail
 follows "the same rules as creating an administrator in the platform", but the
@@ -374,9 +379,3 @@ platform uses Bean Validation `@Email`, which, for example, accepts
   SonarQube profile, so that a method like the old `balanceGroups` is reported
   automatically.
 - **Use the same e-mail rule** in `AdminInitializer` and in the platform forms.
-
-**Note about the SonarQube values after the improvements.** The JaCoCo values,
-the tests and the regex times above were measured locally on 2026-12-18. The
-SonarQube Cloud analysis runs on the pull request of these changes. Its values
-(open issues and file complexity) should be checked there and, if needed,
-corrected in this section.
