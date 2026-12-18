@@ -234,7 +234,8 @@ administrator, for example the one of the demonstration data.
 ### Performance Tests (JMeter)
 
 [`docs/testing/jmeter`](docs/testing/jmeter/README.md) has the Apache JMeter test
-plan, the baseline and load test results (with HTML reports) and their analysis.
+plan, the baseline, load and stress (until failure) test results, with HTML
+reports, and their analysis.
 Added after the code delivery of 2026-12-06.
 
 ### Continuous Integration
