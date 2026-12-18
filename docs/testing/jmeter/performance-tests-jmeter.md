@@ -66,7 +66,7 @@ without editing the plan:
 
 ## Running the Tests
 
-1. Load the demonstration dump and start the backend (see the main README).
+1. Load the demonstration dump and start the backend (see `README.md` at the project root).
 2. Download [Apache JMeter 5.6.3](https://jmeter.apache.org/download_jmeter.cgi)
    (needs Java 8+) and unzip it.
 3. From this folder, run each experiment in non-GUI mode (the GUI is only for

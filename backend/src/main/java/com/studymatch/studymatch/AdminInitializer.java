@@ -28,7 +28,9 @@ import java.util.regex.Pattern;
 public class AdminInitializer {
 
     private static final Logger log = LoggerFactory.getLogger(AdminInitializer.class);
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    // The first part of the domain cannot contain dots, so there is only one way to split the text: the check takes
+    // linear time. The previous version ([^\\s@]+ before the dot) backtracked on long malformed texts (SonarQube S8786)
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@.]+\\.[^\\s@]+$");
 
     private final AdminRepository adminRepository;
     private final AccountEmails accountEmails;
@@ -68,7 +70,7 @@ public class AdminInitializer {
         }
 
         String email = AccountEmails.normalize(adminEmail);
-        if (!EMAIL_PATTERN.matcher(email).matches()) {
+        if (!isValidEmail(email)) {
             throw invalid("o email \"" + adminEmail.trim() + "\" não é válido");
         }
         String password;
@@ -92,5 +94,10 @@ public class AdminInitializer {
     private static IllegalStateException invalid(String reason) {
         return new IllegalStateException("Não foi possível criar o primeiro administrador a partir de ADMIN_EMAIL e "
                 + "ADMIN_PASSWORD: " + reason + ". Corrija as variáveis de ambiente e reinicie a aplicação.");
+    }
+
+    /** True if the e-mail has one @, no spaces, and a domain with a dot that does not start with a dot. */
+    static boolean isValidEmail(String email) {
+        return EMAIL_PATTERN.matcher(email).matches();
     }
 }

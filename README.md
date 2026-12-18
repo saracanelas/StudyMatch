@@ -226,14 +226,14 @@ npm run build
 
 ### API Tests (Postman)
 
-[`docs/testing/postman`](docs/testing/postman/README.md) has a Postman collection
+[`docs/testing/postman`](docs/testing/postman/api-tests-postman.md) has a Postman collection
 with every endpoint, its tests and a report of the last run
 (`relatorio-testes.html`). It logs in with the credentials of an existing
 administrator, for example the one of the demonstration data.
 
 ### Performance Tests (JMeter)
 
-[`docs/testing/jmeter`](docs/testing/jmeter/README.md) has the Apache JMeter test
+[`docs/testing/jmeter`](docs/testing/jmeter/performance-tests-jmeter.md) has the Apache JMeter test
 plan, the baseline, load and stress (until failure) test results, with HTML
 reports, and their analysis.
 Added after the code delivery of 2026-12-06.
@@ -258,8 +258,10 @@ Added after the code delivery of 2026-12-06.
   per academic year and their states;
 - [`docs/grades.md`](docs/grades.md) - grades per academic year, best grade and
   grades import;
-- [`docs/testing/README.md`](docs/testing/README.md) - testing overview: unit
+- [`docs/testing/testing-overview.md`](docs/testing/testing-overview.md) - testing overview: unit
   tests, API tests with Postman and performance tests with JMeter;
+- [`docs/quality/quality-report.md`](docs/quality/quality-report.md) - software quality report and improvements:
+  JaCoCo coverage, SonarQube complexity, duplication and maintainability issues;
 - [`docs/workflow.md`](docs/workflow.md) - GitHub development workflow.
 
 ## Academic Context

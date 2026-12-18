@@ -295,34 +295,81 @@ public final class RoleDistributionAlgorithm {
         // Only used to break ties; 0 in the (not expected) case of nobody having an average
         Double overallAverage = mean(groups.stream().flatMap(List::stream).map(Assignment::candidate));
         double overall = overallAverage == null ? 0 : overallAverage;
+        Totals totals = new Totals(sums, counts, overall);
 
         boolean improved = true;
         while (improved) {
             improved = false;
             for (int first = 0; first < size; first++) {
                 for (int second = first + 1; second < size; second++) {
-                    for (int i = 0; i < groups.get(first).size(); i++) {
-                        for (int j = 0; j < groups.get(second).size(); j++) {
-                            Assignment x = groups.get(first).get(i);
-                            Assignment y = groups.get(second).get(j);
-                            if (!Objects.equals(x.role(), y.role())) {
-                                continue; // only students of the same role are swapped
-                            }
-                            Balance before = Balance.of(sums, counts, overall);
-                            moveBetween(sums, counts, x, first, second);
-                            moveBetween(sums, counts, y, second, first);
-                            if (Balance.of(sums, counts, overall).isBetterThan(before)) {
-                                groups.get(first).set(i, y);
-                                groups.get(second).set(j, x);
-                                improved = true;
-                            } else { // undo
-                                moveBetween(sums, counts, x, second, first);
-                                moveBetween(sums, counts, y, first, second);
-                            }
-                        }
-                    }
+                    improved |= trySwapsBetween(groups, first, second, totals);
                 }
             }
+        }
+    }
+
+    /**
+     * Tries every swap between the members of two groups, in order, keeping the ones that improve the balance.
+     *
+     * @return true if at least one swap was kept
+     */
+    private static boolean trySwapsBetween(List<List<Assignment>> groups, int first, int second, Totals totals) {
+        boolean swapped = false;
+        for (int i = 0; i < groups.get(first).size(); i++) {
+            for (int j = 0; j < groups.get(second).size(); j++) {
+                swapped |= trySwap(groups, first, i, second, j, totals);
+            }
+        }
+        return swapped;
+    }
+
+    /**
+     * Tries to swap member i of group first with member j of group second. Only students of the same role are
+     * swapped, and only if the swap improves the balance; otherwise the sums and counts are restored.
+     *
+     * @return true if the swap was kept
+     */
+    private static boolean trySwap(List<List<Assignment>> groups, int first, int i, int second, int j,
+                                   Totals totals) {
+        Assignment x = groups.get(first).get(i);
+        Assignment y = groups.get(second).get(j);
+        if (!Objects.equals(x.role(), y.role())) {
+            return false; // only students of the same role are swapped
+        }
+        Balance before = totals.balance();
+        totals.move(x, first, second);
+        totals.move(y, second, first);
+        if (!totals.balance().isBetterThan(before)) { // undo
+            totals.move(x, second, first);
+            totals.move(y, first, second);
+            return false;
+        }
+        groups.get(first).set(i, y);
+        groups.get(second).set(j, x);
+        return true;
+    }
+
+    /**
+     * The running totals of the balancing step: sum and count of the known averages of each group (updated on
+     * every swap) and the overall average, used to break ties.
+     */
+    private static final class Totals {
+        private final double[] sums;
+        private final int[] counts;
+        private final double overall;
+
+        Totals(double[] sums, int[] counts, double overall) {
+            this.sums = sums;
+            this.counts = counts;
+            this.overall = overall;
+        }
+
+        Balance balance() {
+            return Balance.of(sums, counts, overall);
+        }
+
+        void move(Assignment member, int from, int to) {
+            moveBetween(sums, counts, member, from, to);
         }
     }
 
