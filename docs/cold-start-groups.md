@@ -1,4 +1,4 @@
-## Cold Start Group Formation (issue #19)
+# Cold Start Group Formation (issue #19)
 
 When the students have no grades yet, the teacher can form the groups of a curricular unit from the
 profiles of the **initial quiz** (issue #18) instead of roles. The teacher chooses the cold start mode
@@ -12,7 +12,7 @@ The cold start mode is **always available**: the teacher decides when to use it,
 automatic transition from the quiz to the grades: the quiz profile and the academic profile (issue #17) measure
 different things, so it is the teacher who chooses the mode.
 
-### Configuration
+## Configuration
 
 ```
 POST /api/assignments/{idAssignment}/group-configuration
@@ -25,14 +25,14 @@ will be formed from the initial quiz (instead of being asked to rank roles); rol
 for a cold start unit, and the role preferences page only lists the units configured by roles
 (`GET /api/students/{studentNumber}/assignments?mode=ROLES`); the "my group" page still lists every open unit.
 
-### Profiles
+## Profiles
 
 The profiles are the five values of `QuizRole`: `ANALYTICAL`, `CREATIVE`, `ORGANIZER`, `EXECUTOR`, `LEADER`.
 A student's profile is their **dominant profile** in the quiz (the one with most answers). With a tie, the student
 has every tied profile, and the one that counts is decided when they are placed (see below).
 Students who did not answer the quiz have no profile.
 
-### Number of groups and sizes
+## Number of groups and sizes
 
 Same rule as the role distribution (issue #24), see `docs/role-distribution.md`: with
 `full = floor(students / groupSize)` and `leftovers = students mod groupSize`, there are `full` groups if
@@ -46,7 +46,7 @@ less). Group sizes differ by at most one; the first groups are the bigger ones.
 | 13 | 5 | 5, 4, 4 |
 | 3  | 4 | 3 |
 
-### Steps
+## Steps
 
 1. **Order.** The students who answered the quiz are placed first. Among them, students with a single profile go
    first, starting with the **most common profile** (it is the hardest to spread); then the students with a tie,
@@ -61,7 +61,7 @@ less). Group sizes differ by at most one; the first groups are the bigger ones.
 The algorithm is deterministic: the same students and answers always give the same groups, whatever the order the
 students arrive in.
 
-### Example
+## Example
 
 10 students in groups of 5: 3 analytical, 2 creative, 2 organizers, 1 leader and 2 without quiz.
 
@@ -76,7 +76,7 @@ students arrive in.
 The three analytical students cannot all be in different groups (there are only two groups), so one group gets two.
 Every other profile is spread so that each group has as many different profiles as possible.
 
-### Endpoint
+## Endpoint
 
 ```
 GET /api/assignments/{idAssignment}/cold-start-distribution
@@ -111,7 +111,7 @@ only, because it shows the profiles: a teacher only for the units they teach.
 The groups use the same format as the role distribution: `role` holds the profile that counted for the student
 (`null` without quiz) and `preferenceRank` is always `null`.
 
-### Saving and consulting
+## Saving and consulting
 
 The groups are saved and read exactly like the others (issue #55): `POST /api/assignments/{idAssignment}/groups` forms them
 with the mode of the configuration and saves them, and the profile is saved in the `role` of each member.

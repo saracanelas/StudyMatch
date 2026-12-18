@@ -154,6 +154,10 @@ The serpentine alone balances well only when there are many rounds. With few rol
 high or very low averages, the best and the worst group can end up several points apart (with the
 development seed, before this step: 4 to 6 points in most units).
 
+The measurements in this section were made with the development seed (`DataSeeder`), which was later
+replaced by the demonstration database dump (issue #121), so the same units in the dump may give
+slightly different numbers.
+
 So, at the end, two students **of the same role** in different groups are swapped whenever the swap
 improves the balance; the students left over, who have no role, can only be swapped with each other.
 This repeats until no swap improves it. A swap improves the balance if it lowers the difference
@@ -173,13 +177,13 @@ Example with roles `A, B, C` and 2 groups. The serpentine gives:
 7.33 apart. Swapping the two A students gives group 1 = (10 + 14 + 13) / 3 = 12.33 and group 2 =
 (20 + 15 + 0) / 3 = 11.67, only 0.67 apart. No other swap improves it, so this is the result.
 
-With the development seed, the difference between the best and the worst group is now about 1 point
-or less in every unit except PW (3.36), whose groups have only 2 members and include students with
+With the development seed, the difference between the best and the worst group was then about 1 point
+or less in every unit except PW (3.36), whose groups had only 2 members and included students with
 extreme averages and students without one.
 
 ### How good the balance is
 
-The seed has awkward cases on purpose, so the algorithm was also checked on generated units. The two
+The seed had awkward cases on purpose, so the algorithm was also checked on generated units. The two
 checks below are tests in `RoleDistributionAlgorithmTest`, so they run on every build:
 
 | Check | Result when measured |

@@ -134,6 +134,10 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
+If `./mvnw` fails with "Permission denied" (for example, in a copy extracted
+from a ZIP made on Windows, which loses the executable permission), run
+`chmod +x mvnw` once in the `backend` directory.
+
 The API will be available at `http://localhost:8080`.
 
 ### Start the Frontend
@@ -262,7 +266,9 @@ Added after the code delivery of 2026-12-06.
   tests, API tests with Postman and performance tests with JMeter;
 - [`docs/quality/quality-report.md`](docs/quality/quality-report.md) - software quality report and improvements:
   JaCoCo coverage, SonarQube complexity, duplication and maintainability issues;
-- [`docs/workflow.md`](docs/workflow.md) - GitHub development workflow.
+- [`docs/workflow.md`](docs/workflow.md) - GitHub development workflow;
+- [`CHANGELOG.md`](CHANGELOG.md) - main evolution of the product, one version
+  per sprint.
 
 ## Academic Context
 
