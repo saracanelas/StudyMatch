@@ -1,34 +1,27 @@
-# Testes da API com o Postman
+# Testing
 
-| Ficheiro | O que é |
-|---|---|
-| `StudyMatch.postman_collection.json` | Coleção com todos os endpoints, descrições, exemplos de resposta e testes |
-| `StudyMatch-local.postman_environment.json` | Ambiente: `baseUrl` (http://localhost:8080) e credenciais do administrador dos dados de demonstração |
-| `generate-collection.js` | Gera a coleção a partir da lista de endpoints |
+StudyMatch is tested at three levels. Each tool has its own folder with the files
+and a README that explains how to run it.
 
-## Correr os testes no Postman
-1. Arrancar o backend.
-2. No Postman: **Import** → escolher os dois ficheiros `.json`.
-3. Selecionar o ambiente **StudyMatch - local** (canto superior direito).
-4. Na coleção **StudyMatch API** → **Run** → **Run StudyMatch API**, sem alterar a ordem.
+| Level | Tool | Where | What it covers |
+|---|---|---|---|
+| Unit and integration | JUnit 5, Spring Boot Test, JaCoCo | `backend/src/test` | Services, algorithms, controllers and security, with an in-memory H2 database. Run with `mvnw clean verify` (see the main README) |
+| API | Postman | [`postman/`](postman/README.md) | Every endpoint, with automated assertions and a complete workflow across the three roles |
+| Performance | Apache JMeter | [`jmeter/`](jmeter/README.md) | Baseline and load tests of five read-only endpoints, with analysis (added after the code delivery of 2026-12-06) |
 
-Os pedidos dependem uns dos outros (os ids criados ficam em variáveis da coleção), por isso a coleção deve ser
-corrida inteira e por ordem. Cada execução usa códigos/emails novos, por isso pode ser repetida.
-
-A API usa sessões (cookie `JSESSIONID`) com três perfis: administrador, docente e aluno. A coleção inicia
-sessão como administrador com as credenciais do ambiente (`adminEmail`, `adminPassword`) e cria ela própria as
-contas de docente e de aluno que usa, com uma palavra-passe de teste gerada em cada execução.
-
-O backend já não cria um administrador por omissão: o primeiro só é criado se a base de dados não tiver nenhum e
-as variáveis `ADMIN_EMAIL` e `ADMIN_PASSWORD` estiverem definidas (ver o README do projeto). Os valores de
-`adminEmail` e `adminPassword` no ambiente têm de ser os de um administrador que exista na base de dados.
-
-**Atenção:** correr a coleção contra o backend ligado à MySQL (por exemplo, com os dados de demonstração) cria
-dados de teste nessa base de dados (UC, curso, docentes, alunos e trabalhos com "Postman" ou "Teste" no nome).
-
-## Gerar a documentação
-Na coleção → **View documentation**. Para partilhar: **Publish** (link público) ou partilhar o workspace.
-
-## Acrescentar ou alterar endpoints
-Editar a lista `FOLDERS` em `generate-collection.js`, correr `node docs/testing/generate-collection.js`
-e voltar a importar a coleção no Postman (substitui a anterior).
+```
+docs/testing/
+├── README.md                                  this file
+├── postman/
+│   ├── README.md                              how to import and run the collection
+│   ├── StudyMatch.postman_collection.json     collection with every endpoint and its tests
+│   ├── StudyMatch-local.postman_environment.json
+│   ├── generate-collection.js                 generates the collection
+│   └── relatorio-testes.html                  report of the last run
+└── jmeter/
+    ├── README.md                              operations, how to run, results and analysis
+    ├── StudyMatch.jmx                         test plan
+    └── results/
+        ├── baseline/                          results.jtl + report/index.html
+        └── load/                              results.jtl + report/index.html
+```
