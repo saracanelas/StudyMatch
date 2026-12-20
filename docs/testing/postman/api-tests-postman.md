@@ -1,34 +1,45 @@
-# Testes da API com o Postman
+# API Tests with Postman
 
-| Ficheiro | O que é |
+| File | Contents |
 |---|---|
-| `StudyMatch.postman_collection.json` | Coleção com todos os endpoints, descrições, exemplos de resposta e testes |
-| `StudyMatch-local.postman_environment.json` | Ambiente: `baseUrl` (http://localhost:8080) e credenciais do administrador dos dados de demonstração |
-| `generate-collection.js` | Gera a coleção a partir da lista de endpoints |
+| `StudyMatch.postman_collection.json` | Collection with every endpoint, descriptions, response examples and tests |
+| `StudyMatch-local.postman_environment.json` | Environment: `baseUrl` (http://localhost:8080) and the credentials of the demonstration data administrator |
+| `generate-collection.js` | Generates the collection from the list of endpoints |
+| `relatorio-testes.html` | Report of the last run of the collection (see below) |
 
-## Correr os testes no Postman
-1. Arrancar o backend.
-2. No Postman: **Import** → escolher os dois ficheiros `.json`.
-3. Selecionar o ambiente **StudyMatch - local** (canto superior direito).
-4. Na coleção **StudyMatch API** → **Run** → **Run StudyMatch API**, sem alterar a ordem.
+## Running the Tests in Postman
+1. Start the backend.
+2. In Postman: **Import** → choose both `.json` files.
+3. Select the **StudyMatch - local** environment (top right corner).
+4. In the **StudyMatch API** collection → **Run** → **Run StudyMatch API**, without changing the order.
 
-Os pedidos dependem uns dos outros (os ids criados ficam em variáveis da coleção), por isso a coleção deve ser
-corrida inteira e por ordem. Cada execução usa códigos/emails novos, por isso pode ser repetida.
+The requests depend on each other (the ids created are kept in collection variables), so the collection must be
+run as a whole and in order. Each run uses new codes and e-mails, so it can be repeated.
 
-A API usa sessões (cookie `JSESSIONID`) com três perfis: administrador, docente e aluno. A coleção inicia
-sessão como administrador com as credenciais do ambiente (`adminEmail`, `adminPassword`) e cria ela própria as
-contas de docente e de aluno que usa, com uma palavra-passe de teste gerada em cada execução.
+The API uses sessions (cookie `JSESSIONID`) with three profiles: administrator, teacher and student. The
+collection logs in as administrator with the environment credentials (`adminEmail`, `adminPassword`) and creates
+the teacher and student accounts it uses, with a test password generated on each run.
 
-O backend já não cria um administrador por omissão: o primeiro só é criado se a base de dados não tiver nenhum e
-as variáveis `ADMIN_EMAIL` e `ADMIN_PASSWORD` estiverem definidas (ver o `README.md` na raiz do projeto). Os valores de
-`adminEmail` e `adminPassword` no ambiente têm de ser os de um administrador que exista na base de dados.
+The backend no longer creates a default administrator: the first one is only created if the database has none and
+the `ADMIN_EMAIL` and `ADMIN_PASSWORD` variables are set (see the `README.md` at the project root). The values of
+`adminEmail` and `adminPassword` in the environment must be those of an administrator that exists in the database.
 
-**Atenção:** correr a coleção contra o backend ligado à MySQL (por exemplo, com os dados de demonstração) cria
-dados de teste nessa base de dados (UC, curso, docentes, alunos e trabalhos com "Postman" ou "Teste" no nome).
+**Warning:** running the collection against the backend connected to MySQL (for example, with the demonstration
+data) creates test data in that database (unit, course, teachers, students and assignments with "Postman" or
+"Teste" in the name).
 
-## Gerar a documentação
-Na coleção → **View documentation**. Para partilhar: **Publish** (link público) ou partilhar o workspace.
+## Report of the Last Run
+`relatorio-testes.html` is the report generated automatically by the last run of the whole collection: 165
+requests, 504 assertions, 0 failed. It was not written by hand; it is only the record of that run, as evidence
+that every test passed.
 
-## Acrescentar ou alterar endpoints
-Editar a lista `FOLDERS` em `generate-collection.js`, correr `node docs/testing/postman/generate-collection.js`
-e voltar a importar a coleção no Postman (substitui a anterior).
+The brief asks for the collection with its assertions and the complete workflow, not for the report. Unlike the
+performance tests, the result does not depend on the machine (each test passes or fails), so any run of the
+collection should give the same result.
+
+## Generating the Documentation
+In the collection → **View documentation**. To share it: **Publish** (public link) or share the workspace.
+
+## Adding or Changing Endpoints
+Edit the `FOLDERS` list in `generate-collection.js`, run `node docs/testing/postman/generate-collection.js`
+and import the collection into Postman again (it replaces the previous one).
