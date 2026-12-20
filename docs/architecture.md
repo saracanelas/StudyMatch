@@ -21,14 +21,14 @@ Spring Boot 3 on Java 21 (`backend/`), in the usual layers:
 | `service` | business rules, including the group formation algorithms (`RoleDistributionAlgorithm`, `ColdStartAlgorithm`), which do not touch the database and are tested on their own |
 | `repository` | Spring Data JPA repositories |
 | `model` | JPA entities |
-| `dto` | request and response objects, so the entities are never sent as they are |
+| `dto` | request and response objects. Every request body is a DTO, so a client can only send the fields it is allowed to change. Most responses are DTOs too, but the student, enrollment and notification endpoints still return the entities, with the password and the calculated fields kept out of the JSON by Jackson annotations (`@JsonIgnore`, `@JsonIgnoreProperties`) |
 | `security` | session login, access rules per profile (`AccessControl`) and blocking deactivated accounts (`InactiveAccountFilter`) |
 
 **Security:** the login (`AuthController`) checks the password with BCrypt and opens an HTTP session (cookie
 `JSESSIONID`, `HttpOnly`, `SameSite=Lax`, 30 minutes of inactivity). Each endpoint states who may call it with
-`@PreAuthorize`, for example the groups of an assignment can only be formed by an administrator or by a
-teacher of its unit. The user's identity always comes from
-the session, never from the request.
+`@PreAuthorize`, for example the groups of an assignment can only be formed by a teacher of its unit, while
+an administrator can also see and delete them. The user's identity always comes from the session, never from
+the request.
 
 ## Database
 
