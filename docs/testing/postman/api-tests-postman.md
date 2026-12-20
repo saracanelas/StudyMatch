@@ -5,7 +5,7 @@
 | `StudyMatch.postman_collection.json` | Collection with every endpoint, descriptions, response examples and tests |
 | `StudyMatch-local.postman_environment.json` | Environment: `baseUrl` (http://localhost:8080) and the credentials of the demonstration data administrator |
 | `generate-collection.js` | Generates the collection from the list of endpoints |
-| `relatorio-testes.html` | Report of the last run of the collection (see below) |
+| `api-tests-report.html` | Report of the last run of the collection (see below) |
 
 ## Running the Tests in Postman
 1. Start the backend.
@@ -29,7 +29,7 @@ data) creates test data in that database (unit, course, teachers, students and a
 "Teste" in the name).
 
 ## Report of the Last Run
-`relatorio-testes.html` is the report generated automatically by the last run of the whole collection: 165
+`api-tests-report.html` is the report generated automatically by the last run of the whole collection: 165
 requests, 504 assertions, 0 failed. It was not written by hand; it is only the record of that run, as evidence
 that every test passed.
 

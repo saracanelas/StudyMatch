@@ -17,7 +17,7 @@ docs/testing/
 │   ├── StudyMatch.postman_collection.json     collection with every endpoint and its tests
 │   ├── StudyMatch-local.postman_environment.json
 │   ├── generate-collection.js                 generates the collection
-│   └── relatorio-testes.html                  report of the last run
+│   └── api-tests-report.html                  report of the last run
 └── jmeter/
     ├── performance-tests-jmeter.md            operations, how to run, results and analysis
     ├── StudyMatch.jmx                         test plan
